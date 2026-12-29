@@ -21,7 +21,7 @@ body { background: var(--game); color: var(--on-game); min-height: 100dvh; trans
 .code input { background: var(--ink); color: var(--light); font-family: Bungee, sans-serif; font-size: 2.3rem; text-align: center; letter-spacing: .3em; padding-left: .3em; padding-right: 0; height: 4.4rem; font-weight: 400; text-transform: uppercase; }
 .join .go:disabled { background: var(--facade-dark); color: var(--ink); }
 .host-link { text-align: center; margin-top: auto; padding: 1rem 0; }
-.host-link a { display: block; color: var(--light); font-weight: 700; padding: .6rem; }
+.host-link a { display: block; color: inherit; font-weight: 700; padding: .6rem; }
 
 /* antetul */
 header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; min-height: 3rem; }
@@ -54,6 +54,7 @@ footer { display: grid; gap: .6rem; }
 .check { display: flex; gap: .7rem; align-items: center; min-height: 2.75rem; font-weight: 600; }
 .check input { width: 1.5rem; height: 1.5rem; accent-color: var(--ink); }
 .admin .go:disabled { background: var(--facade-dark); color: var(--ink); }
+.home .host-link a, .lobby .host-link a { color: var(--light); }
 .hint { line-height: 1.4; }
 .lobby > .hint { font-size: 1.15rem; }
 

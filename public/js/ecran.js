@@ -318,6 +318,14 @@ addEventListener('pointermove', () => {
   idle = setTimeout(() => bar.classList.add('idle'), 3500);
 });
 
+let copied = false;
+async function copyInvite() {
+  await navigator.clipboard.writeText(`Hai la bairam! Intră aici: ${origin}/?cod=${state.code}`);
+  copied = true;
+  controls();
+  setTimeout(() => { copied = false; controls(); }, 2500);
+}
+
 let sound = false;
 let overlay = null;
 function controls() {
@@ -325,7 +333,8 @@ function controls() {
   const playing = !['lobby', 'final'].includes(state.phase);
   bar.classList.toggle('playing', playing);
   const button = (label, onclick, title) => h('button', { onclick: () => { onclick(); controls(); }, title }, label);
-  refresh(bar, [sound, audio, hasVoice(), Boolean(document.fullscreenElement), playing, state.paused, state.code], () => [
+  refresh(bar, [sound, audio, hasVoice(), Boolean(document.fullscreenElement), playing, state.paused, state.code, copied], () => [
+    !playing && navigator.clipboard && button(copied ? 'Invitație copiată!' : 'Copiază invitația', () => { copyInvite().catch(() => {}); }),
     !sound && button('Pornește sunetul', () => {}),
     sound && button(audio.on ? 'Oprește sunetul' : 'Pornește sunetul', () => { audio.on = !audio.on; if (!audio.on) hush(); }),
     sound && hasVoice() && audio.on && button(audio.voice ? 'Oprește naratorul' : 'Pornește naratorul', () => { audio.voice = !audio.voice; hush(); }),

@@ -143,7 +143,7 @@ function render(m) {
   const fresh = s.key !== shownKey;
   shownKey = s.key;
   main.className = `play ${s.type}`;
-  refresh(main, live ? [s, m.me, m.taken, m.count, m.min, m.gameId, m.slow, m.canStart] : s, () => [SCREENS[s.type](s, m)].flat());
+  refresh(main, live ? [s, m.me, m.taken, m.count, m.min, m.gameId, m.slow, m.canStart] : s, () => [SCREENS[s.type](s, m), ['lobby', 'wait'].includes(s.type) && watchLink(m.code)].flat());
   if (fresh) {
     scrollTo(0, 0);
     if (['write', 'choose', 'draw'].includes(s.type)) navigator.vibrate?.(60);
@@ -154,6 +154,9 @@ function answer(key, data, button) {
   if (!net.send({ t: 'in', key, ...data })) return toast('Se reface conexiunea. Mai încearcă o dată.');
   if (button) { button.disabled = true; button.dataset.busy = '1'; }
 }
+
+/** Pentru cine joacă de la distanță și nu are televizorul în față. */
+const watchLink = (code) => h('p.host-link', 'Nu vezi ecranul mare?', h('a', { href: `/ecran?cod=${code}`, target: '_blank', rel: 'noopener' }, 'Deschide-l aici, în alt tab'));
 
 let draftTimer;
 function draft(key, data) {

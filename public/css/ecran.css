@@ -38,7 +38,7 @@ h2 { font-size: 3rem; text-wrap: balance; }
 .ground .sign { align-self: center; color: var(--ink); font-size: 2.5rem; }
 .door { width: 6.5rem; height: 6.4rem; background: linear-gradient(90deg, transparent 47%, var(--facade-dark) 47% 53%, transparent 53%), var(--light); border: .5rem solid var(--ink); border-bottom: 0; }
 
-.panel { display: grid; align-content: center; gap: 2.4rem; }
+.panel { display: grid; align-content: center; gap: 1.9rem; padding-bottom: 3rem; }
 .intercom { background: #c9ccd8; color: var(--ink); border-radius: 2rem; padding: 2rem 2.2rem; display: grid; grid-template-columns: 1fr 15rem; gap: 1.2rem 2rem; }
 .howto { display: grid; gap: .3rem; font-size: 1.9rem; align-content: center; }
 .howto b { font-size: 2.35rem; overflow-wrap: anywhere; line-height: 1.15; }

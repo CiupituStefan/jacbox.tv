@@ -26,17 +26,17 @@ Deschide `http://localhost:3000/ecran` pe calculatorul legat la televizor. Priet
 
 ## Online, cu un link permanent (gratuit)
 
-Repo-ul conține `render.yaml`, deci merge direct pe [Render](https://render.com):
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/CiupituStefan/jacbox.tv)
 
-1. Fă-ți cont pe Render cu GitHub.
-2. **New → Blueprint** și alege repo-ul acesta.
-3. Apasă **Apply**. Primești o adresă de forma `https://….onrender.com`.
+1. Apasă butonul și conectează-te cu GitHub.
+2. Scrie un nume oarecare la **Blueprint Name** și apasă **Deploy Blueprint**.
+3. După câteva minute primești o adresă de forma `https://….onrender.com`.
 
 Pe planul gratuit serverul adoarme când nu îl folosește nimeni, deci prima deschidere poate dura cam un minut. Camerele stau în memorie: dacă serverul repornește, se pierd.
 
 ## Când nu sunteți în aceeași cameră
 
-Împarte ecranul pe Discord sau Meet. Altfel, fiecare poate deschide `/ecran?cod=ABCD` (cu codul vostru) pe laptop, ca să vadă ecranul mare fără să controleze jocul.
+Apasă **Copiază invitația** pe ecranul mare și trimite linkul prietenilor. Ca să vadă toți jocul, împarte ecranul pe Discord sau Meet. Altfel, fiecare apasă pe telefon **Nu vezi ecranul mare?** sau deschide `/ecran?cod=ABCD` (cu codul vostru) pe laptop.
 
 ## Bine de știut
 
