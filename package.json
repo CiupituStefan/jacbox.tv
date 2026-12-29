@@ -1,0 +1,19 @@
+{
+  "name": "bairam-la-bloc",
+  "version": "1.0.0",
+  "description": "Jocuri de petrecere în română: un ecran mare, un cod de cameră și telefoanele prietenilor.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  }
+}

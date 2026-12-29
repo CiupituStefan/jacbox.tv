@@ -1,0 +1,124 @@
+import { hash, shuffle } from '../util.js';
+
+/**
+ * Baza tuturor jocurilor: faze cu cronometru, terminare mai devreme când au răspuns toți
+ * și ciorne, ca un răspuns început să nu se piardă dacă expiră timpul.
+ *
+ * Fiecare joc definește hostView() și playerView(player). Cheia din playerView identifică
+ * ecranul curent: un răspuns trimis pentru alt ecran e ignorat.
+ */
+export class Game {
+  constructor(room) {
+    this.room = room;
+    this.players = room.members.filter((m) => !m.audience);
+    this.seq = 0;
+    this.drafts = new Map();
+    for (const p of this.players) p.score = p.prev = 0;
+  }
+
+  get audience() { return this.room.members.filter((m) => m.audience); }
+
+  go(phase, seconds, next, { input = false } = {}) {
+    this.phase = phase;
+    this.seq++;
+    this.next = next;
+    this.input = input;
+    this.closing = false;
+    this.drafts.clear();
+    this.room.arm(seconds * 1000 * (input && this.room.slow ? 1.75 : 1), () => this.advance());
+    this.room.push();
+    if (input) this.check();
+  }
+
+  advance() {
+    const next = this.next;
+    this.next = null;
+    next?.call(this);
+  }
+
+  /** Cine mai trebuie să răspundă în faza curentă. */
+  pending() { return []; }
+
+  check() {
+    if (!this.input || this.closing) return;
+    if (this.pending().some((p) => this.room.isActive(p))) return;
+    this.closing = true;
+    this.room.arm(900, () => this.advance());
+    this.room.push();
+  }
+
+  get canSkip() { return ['intro', 'result', 'scores'].includes(this.phase); }
+  skip() { if (this.canSkip) this.advance(); }
+
+  receive(member, msg) {
+    const view = this.playerView(member);
+    if (!view || msg.key !== view.key || !['write', 'choose', 'draw'].includes(view.type)) return null;
+    if (msg.draft) {
+      this.drafts.set(member.id, msg);
+      return null;
+    }
+    const problem = this.submit(member, msg, view);
+    if (problem) return problem;
+    this.drafts.delete(member.id);
+    this.room.push();
+    this.check();
+    return null;
+  }
+
+  intro() { this.go('intro', 16, this.begin); }
+
+  award(player, points) { player.score += points; }
+
+  /** Clasamentul arată urcarea de la `prev` la `score`. */
+  scores(next, seconds = 9) {
+    this.go('scores', seconds, () => {
+      for (const p of this.players) p.prev = p.score;
+      next.call(this);
+    });
+  }
+
+  finish() {
+    this.phase = 'final';
+    this.seq++;
+    this.next = null;
+    this.input = false;
+    this.room.disarm();
+    this.room.push();
+  }
+
+  /** Alege `count` elemente nefolosite încă în camera asta. */
+  draw(list, count, textOf = (x) => x) {
+    const used = this.room.used;
+    let fresh = list.filter((x) => !used.has(hash(textOf(x))));
+    if (fresh.length < count) {
+      for (const x of list) used.delete(hash(textOf(x)));
+      fresh = list;
+    }
+    const chosen = shuffle(fresh).slice(0, count);
+    for (const x of chosen) this.markUsed(textOf(x));
+    return chosen;
+  }
+  markUsed(text) { this.room.used.add(hash(text)); }
+
+  wait(title, text = '') {
+    return { type: 'wait', key: `wait-${this.seq}-${title}`, title, text };
+  }
+
+  commonPlayerView(member) {
+    if (this.phase === 'intro') return this.wait('Uită-te la ecranul mare', 'Acolo scrie cum se joacă.');
+    if (this.phase === 'scores') {
+      return member.audience ? this.wait('Clasamentul') : this.wait(`${member.score} puncte`, `Ești pe locul ${this.rank(member)}.`);
+    }
+    if (this.phase === 'final') {
+      const rank = this.rank(member);
+      return {
+        type: 'final', key: `final-${this.seq}`,
+        title: member.audience ? 'S-a terminat!' : rank === 1 ? 'Ai câștigat!' : `Locul ${rank}`,
+        text: member.audience ? 'Dacă e loc, data viitoare intri și tu în joc.' : `${member.score} puncte`,
+      };
+    }
+    return null;
+  }
+
+  rank(player) { return 1 + this.players.filter((p) => p.score > player.score).length; }
+}
