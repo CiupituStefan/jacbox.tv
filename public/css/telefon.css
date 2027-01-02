@@ -135,6 +135,9 @@ textarea::placeholder { color: #6b6a85; }
 .end { justify-self: end; display: flex; align-items: center; gap: .5rem; }
 .sound { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: .7rem; background: rgb(0 0 0 / .16); }
 .sound svg { width: 1.5rem; height: 1.5rem; }
+/* Fundal închis și text alb, ca să se citească pe orice joc. */
+.sound-panel { position: fixed; z-index: 7; top: calc(max(.75rem, env(safe-area-inset-top)) + 3.4rem); left: 0; right: 0; margin: 0 auto; width: min(24rem, calc(100vw - 2rem)); display: grid; gap: .6rem; padding: 1rem; border-radius: 1rem; background: var(--ink); color: var(--white); border: .15rem solid var(--white); animation: pop-in .25s cubic-bezier(.3, 1.5, .5, 1); }
+.step { width: 2.75rem; height: 2.75rem; flex: none; border-radius: .7rem; background: var(--light); color: var(--ink); font-size: 1.5rem; font-weight: 700; line-height: 1; }
 .people { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; text-align: left; }
 .people li, .turn li { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .people li { background: rgb(255 255 255 / .1); border-radius: .8rem; padding: .35rem; animation: pop-in .4s cubic-bezier(.3, 1.5, .5, 1); }

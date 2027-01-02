@@ -1,8 +1,8 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, plural, prose, refresh, store, versus, waitingFor } from './util.js';
 import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawingSvg } from './desen.js';
-import { audio, hasVoice, hush, music, play, say, tuneFor, unlock } from './sunet.js';
+import { audio, hasVoice, hush, music, play, say, tuneFor, unlock, volumeBar } from './sunet.js';
 
 const stage = document.getElementById('stage');
 const bar = document.getElementById('bar');
@@ -437,6 +437,7 @@ function controls() {
     !playing && navigator.clipboard && button(copied ? 'Invitație copiată!' : 'Copiază invitația', () => { copyInvite().catch(() => {}); }),
     !sound && button('Pornește sunetul', () => {}),
     sound && button(audio.on ? 'Oprește sunetul' : 'Pornește sunetul', () => { audio.on = !audio.on; if (!audio.on) hush(); }),
+    sound && audio.on && volumeBar(),
     sound && audio.on && button(audio.music ? 'Oprește muzica' : 'Pornește muzica', () => { audio.music = !audio.music; store.set('localStorage', 'bairam-muzica', audio.music); }),
     sound && hasVoice() && audio.on && button(audio.voice ? 'Oprește naratorul' : 'Pornește naratorul', () => { audio.voice = !audio.voice; hush(); }),
     document.fullscreenEnabled && button(document.fullscreenElement ? 'Ieși din ecran complet' : 'Ecran complet', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())),

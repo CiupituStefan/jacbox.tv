@@ -176,7 +176,12 @@ h2 { font-size: 3rem; text-wrap: balance; }
 #bar:not(.playing) { justify-content: flex-end; }
 #bar button { transition: opacity .4s; }
 #bar.playing.idle:not(:focus-within) button { opacity: 0; }
-#bar button, #bar .room { font-size: max(1.25rem, 11px); font-weight: 600; padding: .5rem .9rem; border-radius: .6rem; }
+#bar button, #bar .volume { font-size: max(1.25rem, 11px); transition: opacity .4s; }
+#bar .volume { gap: 0; }
+#bar .volume input { flex: none; width: 6.5rem; height: 2rem; }
+#bar .volume output { display: none; }
+#bar.playing.idle:not(:focus-within) .volume { opacity: 0; }
+#bar .room { font-size: max(1.25rem, 11px); font-weight: 600; padding: .5rem .9rem; border-radius: .6rem; }
 #bar button:hover { background: var(--ink); color: var(--white); }
 #bar .room { margin-left: auto; }
 .overlay { position: fixed; inset: 0; background: var(--ink); color: var(--white); display: grid; place-content: center; justify-items: center; gap: 2.4rem; text-align: center; }

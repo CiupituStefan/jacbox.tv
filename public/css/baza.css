@@ -56,6 +56,11 @@ svg { display: block; }
 .crown { display: block; width: 4em; margin: 0 auto -1em; position: relative; z-index: 1; animation: crown .8s .7s cubic-bezier(.3, 1.5, .5, 1) both; }
 @keyframes crown { from { opacity: 0; transform: translateY(-5em) rotate(-25deg); } }
 
+/* reglajul de volum */
+.volume { display: flex; align-items: center; gap: .5rem; }
+.volume input { flex: 1; min-width: 0; height: 2.75rem; accent-color: currentColor; cursor: pointer; }
+.volume output { min-width: 3.2em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 /* cine a intrat */
 .arrival { position: fixed; z-index: 9; top: 12%; left: 50%; display: flex; align-items: center; gap: 1em; padding: .8em 1.6em .8em .8em; border-radius: 1.4em; background: var(--light); color: var(--ink); border: .2em solid var(--ink); pointer-events: none; animation: arrive 2.6s both; }
 .arrival .face { width: 5em; height: 5em; animation: wiggle .5s .35s 3; }

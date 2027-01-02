@@ -1,6 +1,8 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 // Sunete și melodii sintetizate pe loc (fără fișiere) și naratorul, dacă browserul are voce în română.
-let ctx, out, tunes, hiss;
+import { h, store } from './util.js';
+
+let ctx, master, out, tunes, hiss;
 const TUNES = 0.6; // melodiile stau sub efecte și sub vorbă
 export const audio = { on: true, voice: true, music: true };
 
@@ -9,18 +11,45 @@ export function unlock() {
     ctx = new AudioContext();
     const limit = ctx.createDynamicsCompressor(); // mai multe sunete odată nu trebuie să pârâie
     limit.connect(ctx.destination);
+    master = ctx.createGain();
+    master.gain.value = loudness();
+    master.connect(limit);
     out = ctx.createGain();
     out.gain.value = 0.9;
-    out.connect(limit);
+    out.connect(master);
     tunes = ctx.createGain();
     tunes.gain.value = TUNES;
-    tunes.connect(limit);
+    tunes.connect(master);
     hiss = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
     const data = hiss.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
   return ctx.resume().then(() => ctx.state === 'running');
 }
+
+// Volumul ales, de la 0 la 100, ținut minte pe fiecare aparat. NORMAL e cât se auzea înainte de reglaj; peste el e mai tare.
+const NORMAL = 70;
+const saved = store.get('localStorage', 'bairam-volum');
+let level = Number.isFinite(saved) ? Math.min(100, Math.max(0, saved)) : NORMAL;
+const loudness = () => (level / NORMAL) ** 2; // urechea simte volumul cam la pătrat
+
+/** Bara de volum, cu butoane de mai încet și mai tare. `onset` primește volumul la fiecare schimbare. */
+export function volumeBar(onset) {
+  const show = h('output', `${level}%`);
+  const range = h('input', { type: 'range', min: 0, max: 100, step: 5, 'aria-label': 'Volumul sunetului', oninput: () => set(Number(range.value)), onchange: () => play('pop') });
+  range.value = level;
+  const set = (value) => {
+    level = Math.min(100, Math.max(0, value));
+    range.value = level;
+    show.textContent = `${level}%`;
+    store.set('localStorage', 'bairam-volum', level);
+    master?.gain.setTargetAtTime(loudness(), ctx.currentTime, 0.03);
+    onset?.(level);
+  };
+  const step = (sign, by, label) => h('button.step', { type: 'button', 'aria-label': label, onclick: () => { set(level + by); play('pop'); } }, sign);
+  return h('div.volume', step('−', -10, 'Mai încet'), range, step('+', 10, 'Mai tare'), show);
+}
+
 /** Telefonul pus în buzunar nu trebuie să cânte mai departe. */
 export const sleep = (hidden) => { if (ctx) (hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); };
 
@@ -196,6 +225,7 @@ export function say(text) {
   const line = new SpeechSynthesisUtterance(text.replaceAll('____', '… hmm …'));
   line.voice = voice;
   line.lang = voice.lang;
+  line.volume = Math.min(1, loudness());
   line.onstart = () => duck(true);
   line.onend = line.onerror = () => { if (!speechSynthesis.speaking) duck(false); };
   speechSynthesis.speak(line);

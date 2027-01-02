@@ -1,8 +1,8 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, plural, prose, refresh, store, versus, waitingFor } from './util.js';
 import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawPad } from './desen.js';
-import { audio, music, play, sleep, tuneFor, unlock } from './sunet.js';
+import { audio, music, play, sleep, tuneFor, unlock, volumeBar } from './sunet.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -32,7 +32,7 @@ let wish = store.get('localStorage', 'bairam-sunet');
 audio.on = wish ?? false;
 audio.voice = false;
 for (const type of ['click', 'touchend', 'keydown']) addEventListener(type, () => { unlock().catch(() => {}); });
-addEventListener('click', (e) => { if (e.target.closest?.('button:not(.sound)')) play('atinge'); });
+addEventListener('click', (e) => { if (e.target.closest?.('button:not(.sound, .step)')) play('atinge'); });
 document.addEventListener('visibilitychange', () => sleep(document.hidden));
 const SPEAKER = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${on ? '<path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>' : '<path d="m17 9.5 5 5m0-5-5 5"/>'}</svg>`;
 
@@ -134,6 +134,7 @@ function message(title, text, ...rest) {
 }
 
 function render(m) {
+  latest = m;
   if (m.used) store.set('localStorage', 'bairam-jucate', m.used.slice(-1500));
   document.body.dataset.game = m.phase === 'lobby' ? '' : m.gameId;
   deadline = m.timed && m.left !== null && !m.paused ? Date.now() + m.left : null;
@@ -150,7 +151,7 @@ function render(m) {
     h('span.who', { style: { '--c': colorOf(m.me) } }, h('span.face', { html: avatarSvg(m.me.avatar, colorOf(m.me)) }), h('b', m.me.name)),
     h('span.timer', { 'aria-hidden': 'true' }),
     h('span.end', h('span.score', m.me.audience ? 'public' : m.phase === 'lobby' ? m.code : `${m.me.score}`),
-      h('button.sound', { type: 'button', 'aria-pressed': String(audio.on), 'aria-label': audio.on ? 'Oprește sunetul' : 'Pornește sunetul', html: SPEAKER(audio.on), onclick: () => { wish = !audio.on; store.set('localStorage', 'bairam-sunet', wish); render(m); } })),
+      h('button.sound', { type: 'button', 'aria-label': 'Sunet și volum', html: SPEAKER(audio.on), onclick: () => soundPanel(m) })),
   ]);
   tick();
 
@@ -200,6 +201,25 @@ function render(m) {
     if (['write', 'choose', 'draw'].includes(s.type)) navigator.vibrate?.(60);
   }
 }
+
+/** Panoul de sunet: volum mai încet sau mai tare și pornit/oprit. Se închide când atingi în altă parte. */
+let panel = null;
+let latest = null;
+function soundPanel(m) {
+  if (panel) return closePanel();
+  latest ??= m;
+  const turn = (on) => {
+    if (audio.on !== on) { wish = on; store.set('localStorage', 'bairam-sunet', on); render(latest); }
+    toggle.textContent = audio.on ? 'Oprește sunetul' : 'Pornește sunetul';
+  };
+  const toggle = h('button.go.quiet', { type: 'button', onclick: () => turn(!audio.on) });
+  panel = h('div.sound-panel', { role: 'group', 'aria-label': 'Sunet' }, h('b', 'Volum'), volumeBar((level) => turn(level > 0)), toggle);
+  turn(audio.on);
+  document.body.append(panel);
+}
+function closePanel() { panel?.remove(); panel = null; }
+addEventListener('pointerdown', (e) => { if (panel && !panel.contains(e.target) && !e.target.closest?.('.sound')) closePanel(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
 
 /** Sunetul și vibrația potrivite pentru ecranul care tocmai a apărut. */
 function effects(m, s) {
