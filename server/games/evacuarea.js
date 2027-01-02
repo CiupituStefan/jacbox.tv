@@ -1,6 +1,6 @@
 import { Game } from './game.js';
 import { capitalize, clean, hash, pick, shuffle } from '../util.js';
-import { exact, find, same } from '../match.js';
+import { find, same } from '../match.js';
 import { DOMAINS, KNOWN, QUESTIONS } from '../content/evacuarea.js';
 
 const LEVELS = ['ușor', 'mediu', 'greu'];
@@ -98,23 +98,19 @@ export class Evacuarea extends Game {
     const list = this.question.answers;
     const unsure = [];
     for (const [p, text] of this.answers) {
-      const id = exact(list, text);
+      const id = find(list, text, KNOWN);
       if (id >= 0) this.rulings.set(p, { valid: true, id, label: list.labels[id] });
       else unsure.push(p);
     }
-    const local = (p) => {
-      const text = this.answers.get(p);
-      const id = find(list, text, KNOWN);
-      this.rulings.set(p, id >= 0 ? { valid: true, id, label: list.labels[id] } : { valid: false, id: -1, label: text });
-    };
+    const reject = (p) => this.rulings.set(p, { valid: false, id: -1, label: this.answers.get(p) });
     if (!unsure.length || !this.room.judge) {
-      unsure.forEach(local);
+      unsure.forEach(reject);
       return this.showVerdict();
     }
-    // Întâi pornește cererea către AI; dacă nu vine la timp, hotărăște lista jocului.
+    // Ce nu e în listă întrebăm AI-ul; dacă nu răspunde la timp, rămâne greșit.
     const accepted = [...new Set([...this.rulings.values()].map((r) => r.label))];
     const texts = unsure.map((p) => this.answers.get(p));
-    this.go('check', 8, () => { unsure.forEach(local); this.showVerdict(); });
+    this.go('check', 8, () => { unsure.forEach(reject); this.showVerdict(); });
     const { seq } = this;
     this.room.judge({ text: this.question.text, texts, accepted }).then((results) => {
       if (this.room.game !== this || this.seq !== seq) return;
@@ -123,7 +119,7 @@ export class Evacuarea extends Game {
         this.next = () => {
           unsure.forEach((p, i) => {
             const { valid, form } = results[i];
-            const id = valid ? exact(list, form) : -1;
+            const id = valid ? find(list, form, KNOWN) : -1;
             this.rulings.set(p, { valid, id, label: id >= 0 ? list.labels[id] : valid ? form : texts[i] });
           });
           this.showVerdict();

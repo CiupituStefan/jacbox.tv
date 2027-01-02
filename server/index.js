@@ -160,7 +160,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { server } = createApp();
   server.listen(port, () => {
     const lan = lanAddress();
-    console.log(process.env.ANTHROPIC_API_KEY ? '\n  Arbitrul AI e pornit.' : '\n  Arbitrul AI e oprit (lipsește ANTHROPIC_API_KEY); răspunsurile se verifică după liste.');
+    console.log(process.env.GROQ_API_KEY ? '\n  Arbitrul AI e pornit.' : '\n  Arbitrul AI e oprit (lipsește GROQ_API_KEY); răspunsurile se verifică după liste.');
     console.log(`\n  Bairam la Bloc a pornit.\n\n  Ecranul mare:  http://localhost:${port}/ecran`);
     if (lan) console.log(`  Telefoane:     http://${lan}:${port}  (același Wi-Fi)\n`);
   });

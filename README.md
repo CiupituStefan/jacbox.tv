@@ -24,14 +24,15 @@ Cine vine după ce camera e plină sau jocul a început intră în public și vo
 
 Ca să joci fără televizor, apasă **Fă o cameră nouă** pe prima pagină, apoi **Invită prieteni**.
 
-### Verificarea cu AI (opțională)
+### Verificarea cu AI (opțională, gratuită)
 
-Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie Claude, tot ce nu recunoaște sigur e verificat de un model AI ieftin (Claude Haiku 5.5).
+Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie gratuită de la Groq, răspunsurile care nu sunt în liste sunt verificate de un model AI.
 
-1. Fă-ți cont pe [platform.claude.com](https://platform.claude.com), adaugă puțin credit și o limită de cheltuieli, apoi creează o cheie API.
-2. În Render, deschide serviciul, intră la **Environment** și adaugă `ANTHROPIC_API_KEY` cu cheia ta.
+1. Intră pe [console.groq.com](https://console.groq.com), fă-ți cont și rămâi pe planul gratuit (Free).
+2. La **API Keys** creează o cheie și copiaz-o.
+3. În Render, deschide serviciul, intră la **Environment** și adaugă `GROQ_API_KEY` cu cheia ta.
 
-Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Serverul face cel mult 3000 de verificări pe zi; schimbi limita cu `AI_MAX_PE_ZI`. Dacă AI-ul nu răspunde în câteva secunde, hotărăște lista.
+Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Planul gratuit are o limită de verificări pe zi. Când se termină sau când AI-ul nu răspunde în câteva secunde, hotărăsc listele.
 
 ## Pornire acasă (toți pe același Wi-Fi)
 

@@ -256,28 +256,39 @@ test('evacuarea merge doar de pe telefoane și se oprește singură dacă nu ră
 });
 
 test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne lista', async (t) => {
-  let asked;
-  const fake = (reply) => ({ messages: { create: async (body) => {
-    asked = body;
-    const { raspunsuri } = JSON.parse(body.messages[0].content);
-    return { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ results: raspunsuri.map(reply) }) }] };
-  } } });
+  const asked = [];
+  const reply = (status, data) => new Response(JSON.stringify(data), { status });
+  const fake = (verdict) => async (url, { body }) => {
+    asked.push(JSON.parse(body));
+    const { raspunsuri } = JSON.parse(asked.at(-1).messages[1].content);
+    return reply(200, { choices: [{ message: { content: JSON.stringify({ results: raspunsuri.map(verdict) }) } }] });
+  };
   let label;
-  const judge = createJudge({ client: fake(({ n, text }) => ({ n, valid: text !== 'prostii', form: text === 'porecla' ? label : text })) });
+  const judge = createJudge({ key: 'test', request: fake(({ n, text }) => ({ n, valid: text !== 'prostii', form: text === 'porecla' ? label : text })) });
   const { host, players } = await setup(t, 4, 12, async (x) => { label = x.accepted[0]; return judge(x); });
   host.cmd('game', 'evacuarea');
   host.cmd('start');
   const { q, verdict } = await round(host, players, (x, i) => [x.answers.labels[0], 'porecla', 'prostii', 'Ceva Nou Zzq'][i]);
   assert.deepEqual(players.map((p) => row(verdict, p).status), ['double', 'double', 'wrong', 'ok']);
   assert.equal(verdict.ai, true);
-  assert.equal(JSON.parse(asked.messages[0].content).intrebare, q.text);
+  const sent = JSON.parse(asked[0].messages[1].content);
+  assert.equal(sent.intrebare, q.text);
+  assert.deepEqual(sent.raspunsuri.map((r) => r.text).sort(), ['Ceva Nou Zzq', 'porecla', 'prostii']); // ce e în listă nu se mai întreabă
   assert.ok(!JSON.stringify(asked).includes('Jucător')); // numele nu pleacă spre AI
 
-  const broken = createJudge({ client: { messages: { create: async () => { throw new Error('test: picat'); } } } });
-  assert.equal(await broken({ text: 'x', texts: ['y'], accepted: [] }), null);
-  const capped = createJudge({ client: fake(({ n, text }) => ({ n, valid: true, form: text })), perDay: 1 });
-  assert.equal((await capped({ text: 'x', texts: ['y'], accepted: [] })).length, 1);
-  assert.equal(await capped({ text: 'x', texts: ['y'], accepted: [] }), null);
+  const one = { text: 'x', texts: ['y'], accepted: [] };
+  const broken = createJudge({ key: 'test', request: async () => { throw new Error('test: picat'); } });
+  assert.equal(await broken(one), null);
+  // Limita primului model s-a terminat: răspunde al doilea, iar primul nu mai e întrebat degeaba.
+  const used = [];
+  const limited = createJudge({ key: 'test', request: async (url, init) => {
+    const { model } = JSON.parse(init.body);
+    used.push(model);
+    return used.length === 1 ? reply(429, { error: 'test: limită' }) : fake(({ n, text }) => ({ n, valid: true, form: text }))(url, init);
+  } });
+  assert.equal((await limited(one)).length, 1);
+  assert.equal((await limited(one)).length, 1);
+  assert.deepEqual(used, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
   assert.equal(createJudge({ key: '' }), null);
 });
 
