@@ -9,7 +9,7 @@ import { FACTS } from '../server/content/gogosi.js';
 import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../server/content/replica.js';
 import { DRAWINGS } from '../server/content/mazgaleala.js';
 import { DOMAINS, KNOWN, QUESTIONS } from '../server/content/evacuarea.js';
-import { exact, find } from '../server/match.js';
+import { exact, find, prepare } from '../server/match.js';
 import { missingCredit, requireCredit } from '../server/drepturi.js';
 import { readFileSync } from 'node:fs';
 import { createJudge, explain, findKey } from '../server/arbitru.js';
@@ -236,7 +236,7 @@ test('evacuarea: în finală contează doar răspunsul departajării, iar X-uril
   const final = await host.next((m) => m.phase === 'level');
   assert.equal(final.view.duel.name, 'Jucător 1'); // ultimul evacuat, nu primul
   const { q, verdict: same } = await play([null, 1, 0, 0]); // finaliștii scriu la fel: nicio pedeapsă
-  assert.ok(q.answers.labels.length <= 18);
+  assert.ok(q.answers.common <= 18);
   assert.deepEqual([2, 3].map((i) => row(same, players[i]).status), ['ok', 'ok']);
   assert.deepEqual(strikes(same).slice(2), [0, 1]);
   assert.equal(row(same, players[1]).rival, true);
@@ -381,6 +381,17 @@ test('desenele sunt curățate', () => {
   assert.deepEqual(cleanDrawing([null, { p: ['a', 1] }, { c: 99, w: 7, p: [-5, 2000.4, 3] }]), [{ c: 0, w: 0, p: [0, 1000] }]);
 });
 
+test('listele în plus nu strică răspunsurile de bază', () => {
+  const list = prepare(['Olt', 'Mureș|Maros'], false, ['Siret|Siretul', 'Maros|Râul Mureș'], ['Olt|Alutus', 'Zăbala']);
+  assert.equal(list.common, 2);
+  assert.deepEqual(list.labels, ['Olt', 'Mureș', 'Siret', 'Zăbala']);
+  assert.equal(find(list, 'alutus'), 0); // alt nume al unui răspuns știut, nu unul nou
+  assert.equal(find(list, 'Siretul'), 2);
+  assert.equal(find(list, 'zabalaa'), 3);
+  assert.equal(find(list, 'zapada'), -1); // la numele rare se iartă mai puține litere
+  assert.equal(find(prepare(['Luștiu']), 'nu stiu'), -1);
+});
+
 test('conținutul e valid', () => {
   for (const x of FACTS) {
     assert.equal(x.text.split('____').length, 2, x.text);
@@ -405,7 +416,7 @@ test('conținutul e valid', () => {
   assert.equal(new Set(QUESTIONS.map((q) => q.text)).size, QUESTIONS.length);
   for (const d of DOMAINS) for (const level of [1, 2, 3]) assert.ok(QUESTIONS.filter((q) => q.domain === d && q.level === level).length >= 10, `${d} ${level}`);
   // Finala are nevoie de întrebări cu răspunsuri puține la nivelurile la care se poate ajunge în ea.
-  for (const level of [2, 3]) assert.ok(QUESTIONS.filter((q) => q.level === level && q.answers.labels.length <= 18).length >= 20, `finală ${level}`);
+  for (const level of [2, 3]) assert.ok(QUESTIONS.filter((q) => q.level === level && q.answers.common <= 18).length >= 20, `finală ${level}`);
   for (const d of DRAWINGS) assert.ok([...d].length <= 45, d);
 });
 });

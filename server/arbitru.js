@@ -1,4 +1,4 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { clean } from './util.js';
 
 // Servicii cu plan gratuit, recunoscute după începutul cheii. Încercările se fac pe rând: dacă una nu merge, urmează alta.

@@ -1,4 +1,4 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { Game } from './game.js';
 import { capitalize, clean, hash, pick, shuffle } from '../util.js';
 import { find, same } from '../match.js';
@@ -66,7 +66,7 @@ export class Evacuarea extends Game {
   ask() {
     const fresh = (list) => list.filter((q) => !this.room.used.has(hash(q.text)));
     this.chooseRival();
-    const level = QUESTIONS.filter(({ level: n, answers: { labels } }) => n === this.level && labels.length >= this.seated.length && (!this.rival || labels.length <= SHORT));
+    const level = QUESTIONS.filter(({ level: n, answers: { common } }) => n === this.level && common >= this.seated.length && (!this.rival || common <= SHORT));
     if (!fresh(level).length) for (const q of level) this.room.used.delete(hash(q.text));
     if (!this.domains.length) this.domains = shuffle(DOMAINS);
     // Domeniile vin pe rând; dacă unul s-a terminat la nivelul ăsta, îl sărim.
@@ -182,7 +182,7 @@ export class Evacuarea extends Game {
 
   showVerdict() {
     const taken = [...this.rulings.values()].map((r) => r.id);
-    this.hints = shuffle(this.question.answers.labels.filter((_, i) => !taken.includes(i))).slice(0, 3);
+    this.hints = shuffle(this.question.answers.labels.filter((_, i) => i < this.question.answers.common && !taken.includes(i))).slice(0, 3);
     this.go('verdict', 12, this.commit);
   }
 

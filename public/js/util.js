@@ -1,4 +1,4 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 /** Creează un element: h('p.mic', { onclick }, 'text', altElement). Textul e mereu tratat ca text, nu ca HTML. */
 export function h(spec, props, ...children) {
   if (props instanceof Node || typeof props !== 'object' || Array.isArray(props) || props === null) {

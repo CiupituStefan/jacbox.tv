@@ -1,4 +1,4 @@
-// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { Bluff } from './bluff.js';
 import { shuffle } from '../util.js';
 import { DRAWINGS } from '../content/mazgaleala.js';
