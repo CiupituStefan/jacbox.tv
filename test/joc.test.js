@@ -211,7 +211,7 @@ test('evacuarea: același răspuns și răspunsul greșit aduc X, iar la 3 X ie�
   ({ verdict } = await round(host, players, (x, i) => (i === 0 ? null : x.answers.labels[i])));
   assert.equal(row(verdict, players[0]).out, true);
   assert.equal((await host.next((m) => m.phase === 'level')).view.level, 'mediu');
-  for (let i = 0; i < 2; i++) ({ q, verdict } = await round(host, players, (x, k) => x.answers.labels[k === 1 ? 0 : k]))); // ca departajarea
+  for (let i = 0; i < 2; i++) ({ q, verdict } = await round(host, players, (x, k) => x.answers.labels[k === 1 ? 0 : k])); // ca departajarea
   assert.equal(q.level, 2);
   assert.equal(row(verdict, players[1]).out, true);
   const end = await host.next((m) => m.phase === 'final');
@@ -256,6 +256,28 @@ test('evacuarea: în finală contează doar răspunsul departajării, iar X-uril
   const [, , winner, loser] = end.players;
   assert.ok(winner.score <= loser.score); // câștigă ultimul rămas, nu cine are mai multe puncte
   assert.deepEqual(end.view.ranking.map((p) => [p.name, p.place]), [['Jucător 2', 1], ['Jucător 3', 2], ['Jucător 1', 3], ['Jucător 0', 4]]);
+});
+
+test('evacuarea: exemplul cu Adi, Stef, Gogu și Florin', async (t) => {
+  const { host, players } = await setup(t, 4, 12);
+  const [ADI, STEF, GOGU, FLORIN] = players;
+  const play = (texts) => round(host, players, (q, i) => (typeof texts[i] === 'number' ? q.answers.labels[texts[i]] : texts[i]));
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  await play([0, 1, 2, 'zzqq']);
+  await play(['zzqq', 'zzqq', 2, 'zzqq']);
+  let { verdict } = await play(['zzqq', 'zzqq', 'zzqq', 'zzqq']); // iese Florin; Adi și Stef au câte 2 X
+  assert.equal(row(verdict, FLORIN).out, true);
+  await play([0, 1, 'zzqq', null]);
+  ({ verdict } = await play([0, 1, 'zzqq', null])); // iese Gogu
+  assert.equal(row(verdict, GOGU).out, true);
+  ({ verdict } = await play([0, 0, 1, null])); // Adi și Stef la fel, Gogu altceva: niciun X
+  assert.equal(row(verdict, GOGU).rival, true);
+  assert.deepEqual([ADI, STEF].map((p) => row(verdict, p).strikes), [2, 2]);
+  ({ verdict } = await play([1, 0, 1, null])); // Adi scrie ca Gogu: al treilea X
+  assert.deepEqual([ADI, STEF].map((p) => row(verdict, p).strikes), [3, 2]);
+  const end = await host.next((m) => m.phase === 'final');
+  assert.deepEqual(end.view.ranking.map((p) => p.name), ['Jucător 1', 'Jucător 0', 'Jucător 2', 'Jucător 3']);
 });
 
 test('evacuarea: skip doar cu majoritate, iar administratorul poate accepta un răspuns', async (t) => {
