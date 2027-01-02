@@ -1,5 +1,5 @@
 // © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
-import { Game } from './game.js';
+import { Game, look } from './game.js';
 import { capitalize, clean, disguise, isTruth, normalize, shuffle } from '../util.js';
 
 const MAX = 45;
@@ -55,17 +55,17 @@ export class Bluff extends Game {
         for (const a of o.authors) this.award(a, 500 * mult * o.pickers.length);
       }
     }
-    this.steps = this.options.filter((o) => !o.truth && o.pickers.length)
+    this.reveals = this.options.filter((o) => !o.truth && o.pickers.length)
       .sort((a, b) => a.pickers.length - b.pickers.length);
-    this.steps.push(this.options.find((o) => o.truth));
+    this.reveals.push(this.options.find((o) => o.truth));
     this.step = -1;
     this.nextStep();
   }
 
   nextStep() {
     this.step++;
-    if (this.step >= this.steps.length) return this.scores(this.after, 8);
-    this.go('reveal', this.steps[this.step].truth ? 8 : 6, this.nextStep);
+    if (this.step >= this.reveals.length) return this.scores(this.after, 8);
+    this.go('reveal', this.reveals[this.step].truth ? 8 : 6, this.nextStep);
   }
 
   pending() {
@@ -90,25 +90,38 @@ export class Bluff extends Game {
   }
 
   bluffPlayerView(m) {
-    const { artist } = this.item;
+    const { artist, text = '' } = this.item;
+    const theme = { text, art: this.art?.id };
     if (this.phase === 'lie') {
-      if (m === artist) return this.wait('E desenul tău!', 'Taci și zâmbește. Ceilalți inventează titluri.');
-      if (m.audience) return this.wait('Ești în public', 'Imediat cauți și tu adevărul.');
-      if (this.lies.has(m.id)) return this.wait('Gogoașă livrată!', 'Îi așteptăm și pe ceilalți.');
+      if (m === artist) return this.board('E desenul tău! Taci și zâmbește, ceilalți inventează titluri.', theme);
+      if (m.audience) return this.board('Ești în public. Imediat cauți și tu adevărul.', theme);
+      if (this.lies.has(m.id)) return this.board(`Gogoașă livrată: ${this.lies.get(m.id)}. Îi așteptăm și pe ceilalți.`, theme);
       return {
-        type: 'write', key: `l-${this.seq}`, max: MAX, text: this.item.text ?? '', label: this.item.lieLabel,
+        type: 'write', key: `l-${this.seq}`, max: MAX, ...theme, label: this.item.lieLabel,
         placeholder: this.item.liePlaceholder, suggestions: this.item.suggest ? this.suggestions(m) : undefined,
       };
     }
     if (this.phase === 'pick') {
-      if (m === artist) return this.wait('Nu te da de gol', 'Ceilalți caută titlul adevărat.');
-      if (this.picksBy.has(m.id)) return this.wait('Ai ales!', 'Vedem imediat dacă te-ai fript.');
+      const options = this.options.map((o) => disguise(o.text));
+      if (m === artist) return this.board('Nu te da de gol! Ceilalți caută titlul adevărat.', { ...theme, options });
+      if (this.picksBy.has(m.id)) return this.board('Ai ales! Vedem imediat dacă te-ai fript.', { ...theme, options, picked: this.picksBy.get(m.id) });
       return {
-        type: 'choose', key: `p-${this.seq}`, max: 1, text: this.item.text ?? '', label: this.item.pickLabel,
-        options: this.options.map((o, id) => ({ id, text: disguise(o.text), mine: o.authors.includes(m) })),
+        type: 'choose', key: `p-${this.seq}`, max: 1, ...theme, label: this.item.pickLabel,
+        options: this.options.map((o, id) => ({ id, text: options[id], mine: o.authors.includes(m) })),
       };
     }
-    return this.wait('Uită-te la ecranul mare');
+    const o = this.reveals[this.step];
+    const { mult } = this.item;
+    return {
+      type: 'reveal', key: `r-${this.seq}`, label: this.where, ...theme, said: capitalize(o.text), truth: o.truth,
+      pickers: o.pickers.map(look), crowd: o.crowd, authors: o.authors.map(look), artist: artist && look(artist), each: (o.truth ? 1000 : 500) * mult,
+    };
+  }
+
+  /** Desenul rundei. Poate fi mare, așa că fiecare telefon îl primește o singură dată. */
+  get art() {
+    const { drawing, id } = this.item ?? {};
+    return drawing && ['lie', 'pick', 'reveal'].includes(this.phase) ? { id, strokes: drawing } : null;
   }
 
   /** Fiecare primește alte sugestii, ca să nu iasă toți cu aceeași minciună. */
@@ -123,7 +136,7 @@ export class Bluff extends Game {
     const base = { text, drawing, artist: artist?.id, mult };
     if (this.phase === 'lie') return { ...base, done: [...this.lies.keys()] };
     if (this.phase === 'pick') return { ...base, options: this.options.map((o) => disguise(o.text)), done: [...this.picksBy.keys()] };
-    const o = this.steps[this.step];
+    const o = this.reveals[this.step];
     return {
       ...base,
       reveal: {

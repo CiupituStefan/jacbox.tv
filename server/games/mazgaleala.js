@@ -5,6 +5,7 @@ import { DRAWINGS } from '../content/mazgaleala.js';
 
 const COLORS = 4;
 const MAX_NUMBERS = 16000;
+let sheets = 0;
 
 /** Verifică desenul: linii cu culoare, grosime și coordonate întregi între 0 și 1000. */
 export function cleanDrawing(strokes) {
@@ -28,7 +29,18 @@ export function cleanDrawing(strokes) {
 /** Fiecare desenează ceva absurd, restul inventează titluri și îl caută pe cel adevărat. */
 export class Mazgaleala extends Bluff {
   static id = 'mazgaleala';
+  static title = 'Mâzgăleala';
   static min = 3;
+  static secret = true; // din istoricul întrebărilor s-ar putea ghici titlul unui desen
+
+  get steps() {
+    return [
+      'Desenezi pe telefon ce ți se cere. Talentul nu e obligatoriu.',
+      'Ceilalți inventează câte un titlu pentru desenul tău.',
+      'Toți caută titlul adevărat. Câștigă cine ghicește, cine păcălește și artistul nimerit.',
+    ];
+  }
+  get where() { return this.rounds > 1 ? `Runda ${this.round} din ${this.rounds}` : 'Galeria scării'; }
 
   begin() {
     this.round = 0;
@@ -53,7 +65,7 @@ export class Mazgaleala extends Bluff {
     const sheet = this.queue.shift();
     if (!sheet) return this.round < this.rounds ? this.startRound() : this.finish();
     this.bluff({
-      ...sheet, answers: [sheet.truth], mult: 1,
+      ...sheet, id: ++sheets, answers: [sheet.truth], mult: 1,
       fillers: shuffle(DRAWINGS.filter((d) => d !== sheet.truth)).slice(0, 8),
       lieLabel: 'Ce titlu i-ai pune desenului?', liePlaceholder: 'Un titlu credibil', pickLabel: 'Care e titlul adevărat?',
     }, this.nextSheet, 45);
@@ -85,7 +97,7 @@ export class Mazgaleala extends Bluff {
   }
 
   hostView() {
-    const base = { round: this.round, rounds: this.rounds };
+    const base = { where: this.where };
     if (this.phase === 'draw') return { ...base, done: this.players.filter((p) => this.sheets.get(p.id).drawing).map((p) => p.id) };
     if (['lie', 'pick', 'reveal'].includes(this.phase)) return { ...base, ...this.bluffHostView() };
     return base;

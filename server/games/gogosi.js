@@ -9,7 +9,17 @@ const QUESTIONS = PER_ROUND * 2 + 1;
 /** Un fapt adevărat cu un cuvânt lipsă; fiecare umple golul cu o gogoașă credibilă. */
 export class Gogosi extends Bluff {
   static id = 'gogosi';
+  static title = 'Gogoși';
   static min = 2;
+
+  get steps() {
+    return [
+      'Vezi un fapt adevărat căruia îi lipsește un cuvânt.',
+      'Umpli golul cu o gogoașă cât mai credibilă.',
+      'Cauți adevărul printre minciuni. Iei puncte și pentru fiecare vecin păcălit.',
+    ];
+  }
+  get where() { return `Întrebarea ${this.count} din ${QUESTIONS}${this.mult > 1 ? `, puncte ×${this.mult}` : ''}`; }
 
   begin() {
     this.count = 0;
@@ -58,7 +68,7 @@ export class Gogosi extends Bluff {
     const common = this.commonPlayerView(m);
     if (common) return common;
     if (this.phase === 'topic') {
-      if (m !== this.chooser || this.topic) return this.wait(m === this.chooser ? 'Bună alegere!' : `Alege ${this.chooser.name}`, 'Urmează întrebarea.');
+      if (m !== this.chooser || this.topic) return this.board(m === this.chooser ? 'Bună alegere! Urmează întrebarea.' : `${this.chooser.name} alege subiectul.`, { options: this.topics.map((f) => f.topic) });
       return {
         type: 'choose', key: `t-${this.seq}`, max: 1, text: '', label: 'E rândul tău: alege subiectul',
         options: this.topics.map((f, id) => ({ id, text: f.topic })),
@@ -68,8 +78,8 @@ export class Gogosi extends Bluff {
   }
 
   hostView() {
-    const base = { question: this.count, questions: QUESTIONS };
-    if (this.phase === 'topic') return { ...base, mult: this.mult, chooser: this.chooser.id, topics: this.topics.map((f) => f.topic), done: this.topic ? [this.chooser.id] : [] };
+    const base = { where: this.where };
+    if (this.phase === 'topic') return { ...base, chooser: this.chooser.id, topics: this.topics.map((f) => f.topic), done: this.topic ? [this.chooser.id] : [] };
     if (['lie', 'pick', 'reveal'].includes(this.phase)) return { ...base, ...this.bluffHostView() };
     return base;
   }

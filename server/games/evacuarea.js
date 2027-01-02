@@ -1,5 +1,5 @@
 // © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
-import { Game } from './game.js';
+import { Game, look } from './game.js';
 import { capitalize, clean, hash, pick, shuffle } from '../util.js';
 import { find, same } from '../match.js';
 import { DOMAINS, KNOWN, QUESTIONS } from '../content/evacuarea.js';
@@ -7,7 +7,6 @@ import { DOMAINS, KNOWN, QUESTIONS } from '../content/evacuarea.js';
 const LEVELS = ['ușor', 'mediu', 'greu'];
 const PER_LEVEL = 5; // după atâtea întrebări se trece mai departe chiar dacă nu a ieșit nimeni
 const MAX = 40;
-const look = ({ id, name, avatar, color }) => ({ id, name, avatar, color });
 const SHORT = 18; // în finală vin doar întrebări cu cel mult atâtea răspunsuri, ca să se poată nimeri două la fel
 
 /**
@@ -19,8 +18,8 @@ const SHORT = 18; // în finală vin doar întrebări cu cel mult atâtea răspu
  */
 export class Evacuarea extends Game {
   static id = 'evacuarea';
+  static title = 'Evacuarea';
   static min = 2;
-  static solo = true; // se poate juca doar de pe telefoane, fără ecran mare
 
   constructor(room) {
     super(room);
@@ -226,7 +225,6 @@ export class Evacuarea extends Game {
 
   publicView() {
     const base = { level: LEVELS[this.level - 1], limit: this.limit, strikes: Object.fromEntries(this.players.map((p) => [p.id, p.strikes])), out: this.players.filter((p) => p.out && p !== this.rival).map((p) => p.id), duel: this.rival && { ...look(this.rival), finalists: this.alive.map(look) } };
-    if (this.phase === 'intro') return { ...base, steps: this.steps };
     if (['answer', 'check', 'skipped'].includes(this.phase)) {
       return { ...base, where: this.where, text: this.question.text, done: [...this.answers.keys()].map((p) => p.id), votes: this.votes.size, needed: this.needed };
     }
@@ -250,7 +248,7 @@ export class Evacuarea extends Game {
     const rival = m === this.rival;
     const out = m.out && !m.audience && !rival;
     const v = this.publicView();
-    if (this.phase === 'intro') return { type: 'rules', key, title: 'Evacuarea', steps: this.steps };
+    if (this.phase === 'intro') return this.commonPlayerView(m);
     if (this.phase === 'level' && this.rival) {
       const [a, b] = v.duel.finalists.map((p) => p.name);
       const show = (title, text) => ({ ...this.wait(title, text), vs: v.duel });

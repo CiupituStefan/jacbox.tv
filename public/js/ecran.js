@@ -2,27 +2,12 @@
 import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, played, plural, prose, refresh, store, versus, waitingFor } from './util.js';
 import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawingSvg } from './desen.js';
+import { GAMES } from './jocuri.js';
 import { audio, hasVoice, hush, music, play, say, tuneFor, unlock, volumeBar } from './sunet.js';
 
 const stage = document.getElementById('stage');
 const bar = document.getElementById('bar');
 const watchCode = new URLSearchParams(location.search).get('cod');
-
-const GAMES = {
-  evacuarea: { name: 'Evacuarea', players: '2–8 jucători', short: 'Cultură generală. Răspunde corect, dar altfel decât vecinii.' },
-  replica: {
-    name: 'Replica', players: '3–8 jucători', short: 'Dai cea mai amuzantă replică, iar restul votează.',
-    steps: ['Primești pe telefon întrebări și propoziții la care să răspunzi.', 'Tu și un vecin răspundeți la aceeași. Ceilalți votează replica mai bună.', 'Runda a doua valorează dublu, iar în finală răspund toți la aceeași provocare.'],
-  },
-  gogosi: {
-    name: 'Gogoși', players: '2–8 jucători', short: 'Fapte adevărate, minciuni gogonate. Ghicește care e care.',
-    steps: ['Vezi un fapt adevărat căruia îi lipsește un cuvânt.', 'Umpli golul cu o gogoașă cât mai credibilă.', 'Cauți adevărul printre minciuni. Iei puncte și pentru fiecare vecin păcălit.'],
-  },
-  mazgaleala: {
-    name: 'Mâzgăleala', players: '3–8 jucători', short: 'Desenezi prostii pe telefon și ghicești prostiile altora.',
-    steps: ['Desenezi pe telefon ce ți se cere. Talentul nu e obligatoriu.', 'Ceilalți inventează câte un titlu pentru desenul tău.', 'Toți caută titlul adevărat. Câștigă cine ghicește, cine păcălește și artistul nimerit.'],
-  },
-};
 
 let state = null;
 let room = watchCode ? null : store.get('sessionStorage', 'bairam-ecran');
@@ -95,13 +80,6 @@ function meter(label) {
   return h('div.top', h('span.label', label), h('span.sent'), h('span.clock', { 'aria-hidden': 'true' }));
 }
 
-function wheres(v) {
-  if (state.gameId === 'evacuarea') return v.where ?? '';
-  if (state.gameId === 'gogosi') return `Întrebarea ${v.question} din ${v.questions}${v.mult > 1 ? `, puncte ×${v.mult}` : ''}`;
-  if (state.gameId === 'replica') return v.round === 3 ? 'Finala' : `Runda ${v.round}${v.round === 2 ? ', puncte duble' : ''}`;
-  return v.rounds > 1 ? `Runda ${v.round} din ${v.rounds}` : 'Galeria scării';
-}
-
 const sheet = (strokes, animate) => h('div.sheet', { html: drawingSvg(strokes, animate) });
 
 // --- fazele ---
@@ -147,7 +125,7 @@ const PHASES = {
 
   intro(s) {
     const g = GAMES[s.gameId];
-    const steps = s.view.steps ?? g.steps;
+    const { steps } = s.view;
     play('faza');
     say(`${g.name}. ${steps.join(' ')}`);
     return { el: h('div.intro', h('h1', g.name), h('ol', steps.map((text, i) => h('li', { style: wait(700 + i * 1900) }, h('i.sign', String(i + 1)), h('p', text))))) };
@@ -218,7 +196,7 @@ const PHASES = {
     play('faza');
     say(v.last ?? 'Uitați-vă pe telefoane și răspundeți.');
     return {
-      el: h('div.scene', meter(wheres(v)), h('div.center', v.last ? notice(v.last, { header: 'Ultima provocare' }) : [h('h1', 'Scrieți pe telefon'), h('p.big', 'Aveți câte două provocări fiecare.')]), c.row),
+      el: h('div.scene', meter(v.where), h('div.center', v.last ? notice(v.last, { header: 'Ultima provocare' }) : [h('h1', 'Scrieți pe telefon'), h('p.big', 'Aveți câte două provocări fiecare.')]), c.row),
       update: c.update,
     };
   },
@@ -228,7 +206,7 @@ const PHASES = {
     play('faza');
     say(`${v.text}. ${v.options.join('. Sau: ')}`);
     return {
-      el: h(`div.scene${v.options.length > 2 ? '.compact' : ''}`, meter(wheres(v)), notice(v.text, { header: 'Votați pe telefon', small: v.options.length > 2 }),
+      el: h(`div.scene${v.options.length > 2 ? '.compact' : ''}`, meter(v.where), notice(v.text, { header: 'Votați pe telefon', small: v.options.length > 2 }),
         h(`div.answers.n${v.options.length}`, v.options.map((text, i) => h('div.answer', { style: { ...fit(text, v.options.length > 2 ? 2.3 : 3.4, v.options.length > 2 ? 1.7 : 2.4), ...wait(600 + i * 500) } }, h('p', text)))),
         c.row),
       update: c.update,
@@ -241,7 +219,7 @@ const PHASES = {
     play('suspans');
     play('dezvaluire', 1500);
     return {
-      el: h(`div.scene${many ? '.compact' : ''}`, meter(wheres(v)), notice(v.text, { small: many, header: v.jinx ? 'Telepatie! Același răspuns, zero puncte' : v.entries.length === 1 ? 'Un singur răspuns' : 'Rezultat' }),
+      el: h(`div.scene${many ? '.compact' : ''}`, meter(v.where), notice(v.text, { small: many, header: v.jinx ? 'Telepatie! Același răspuns, zero puncte' : v.entries.length === 1 ? 'Un singur răspuns' : 'Rezultat' }),
         h(`div.answers.n${v.entries.length}`, v.entries.map((e) => h(`div.answer.done${e.points === top && top > 0 ? '.best' : ''}`, { style: { ...fit(e.text, many ? 2.2 : 3.4, many ? 1.7 : 2.4), ...wait(0) } },
           h('p', e.text),
           h('div.verdict', { style: wait(1500) }, tag(byId(e.author)), h('strong', `+${e.points}`)),
@@ -257,7 +235,7 @@ const PHASES = {
     const who = byId(v.chooser);
     play('faza');
     return {
-      el: h('div.scene', meter(wheres(v)), h('div.center', h('div.chooser', face(who), h('h1', who?.name ?? ''), h('p.big', 'alege subiectul')),
+      el: h('div.scene', meter(v.where), h('div.center', h('div.chooser', face(who), h('h1', who?.name ?? ''), h('p.big', 'alege subiectul')),
         h('div.topics', v.topics.map((t, i) => h('div', { style: wait(200 + i * 150) }, t))))),
     };
   },
@@ -267,7 +245,7 @@ const PHASES = {
     play('faza');
     if (v.text) say(v.text);
     return {
-      el: h(`div.scene${v.drawing ? '.compact' : ''}`, meter(wheres(v)),
+      el: h(`div.scene${v.drawing ? '.compact' : ''}`, meter(v.where),
         v.drawing
           ? h('div.gallery', sheet(v.drawing, true), h('div.side', tag(byId(v.artist)), h('h1', 'Ce-o fi asta?'), h('p.big', 'Inventați pe telefon un titlu credibil.')))
           : h('div.center', notice(v.text, { header: 'Adevărat, dar incomplet' }), h('p.big', 'Umpleți golul cu o gogoașă, pe telefon.')),
@@ -281,7 +259,7 @@ const PHASES = {
     play('faza');
     const list = h(`div.options${v.options.length <= 4 ? '.two' : ''}`, v.options.map((text, i) => h('div', { style: wait(300 + i * 180) }, text)));
     return {
-      el: h('div.scene.compact', meter(wheres(v)), v.drawing ? h('div.gallery', sheet(v.drawing), h('div.side', h('h2', 'Care e titlul adevărat?'), list)) : [notice(v.text, { header: 'Care e adevărul?', small: true }), list], c.row),
+      el: h('div.scene.compact', meter(v.where), v.drawing ? h('div.gallery', sheet(v.drawing), h('div.side', h('h2', 'Care e titlul adevărat?'), list)) : [notice(v.text, { header: 'Care e adevărul?', small: true }), list], c.row),
       update: c.update,
     };
   },
@@ -300,7 +278,7 @@ const PHASES = {
         r.truth
           ? r.pickers.length > 0 && h('span', `+${r.each} pentru cine a ghicit${artist ? `, +${gain} pentru artist` : ''}`)
           : r.authors.length ? [r.authors.map((id) => tag(byId(id))), h('span', `+${gain}`)] : h('span', 'Au căzut în capcana casei')));
-    return { el: h('div.scene.compact', meter(wheres(s.view)), drawing ? h('div.gallery', sheet(drawing), card) : [notice(text, { header: 'Se află adevărul' }), card]) };
+    return { el: h('div.scene.compact', meter(s.view.where), drawing ? h('div.gallery', sheet(drawing), card) : [notice(text, { header: 'Se află adevărul' }), card]) };
   },
 
   // Mâzgăleala
@@ -308,7 +286,7 @@ const PHASES = {
     const c = crew();
     play('faza');
     say('Desenați pe telefon ce scrie acolo.');
-    return { el: h('div.scene', meter(wheres(s.view)), h('div.center', h('h1', 'Desenați pe telefon'), h('p.big', 'Nu arătați ecranul nimănui.')), c.row), update: c.update };
+    return { el: h('div.scene', meter(s.view.where), h('div.center', h('h1', 'Desenați pe telefon'), h('p.big', 'Nu arătați ecranul nimănui.')), c.row), update: c.update };
   },
 
   // comune
@@ -329,7 +307,7 @@ const PHASES = {
       setTimeout(() => { row.go(); row.firstChild.textContent = String(after.indexOf(p) + 1); }, 1300);
       return row;
     }));
-    return { el: h('div.scene.tower', h('div.top', h('span.label', wheres(s.view))), h('h1', 'Cine stă la ultimul etaj?'), floors) };
+    return { el: h('div.scene.tower', h('div.top', h('span.label', s.view.where)), h('h1', 'Cine stă la ultimul etaj?'), floors) };
   },
   final(s) {
     const ranked = s.view.ranking ?? s.players.map((p) => ({ ...p, place: 1 + s.players.filter((x) => x.score > p.score).length })).sort((a, b) => a.place - b.place);
@@ -453,7 +431,7 @@ function controls() {
     playing && h('span.room', `Cod: ${state.code}`),
   ]);
   if (state.paused && !overlay) {
-    overlay = h('div.overlay', h('h1', 'Pauză'), h('p.big', state.hostOnline ? 'Jocul continuă de unde a rămas.' : 'Ecranul principal s-a deconectat.'), !watchCode && h('button.button', { onclick: () => cmd('pause', false) }, 'Continuă jocul'));
+    overlay = h('div.overlay', h('h1', 'Pauză'), h('p.big', 'Jocul continuă de unde a rămas.'), !watchCode && h('button.button', { onclick: () => cmd('pause', false) }, 'Continuă jocul'));
     document.body.append(overlay);
   } else if (!state.paused && overlay) {
     overlay.remove();

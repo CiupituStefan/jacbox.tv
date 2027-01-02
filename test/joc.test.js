@@ -137,7 +137,7 @@ test('adevărul nu ajunge la clienți înainte de dezvăluire', async (t) => {
   assert.match((await players[0].next((m) => m.t === 'note')).text, /adevărul/);
 });
 
-test('reconectare, nume duble, public și pauză când pică ecranul', async (t) => {
+test('reconectare, nume duble, public, iar jocul merge mai departe când pică ecranul', async (t) => {
   const { host, players, code, token, connect } = await setup(t, 3, 1);
   const dup = await connect();
   dup.send({ t: 'join', code, name: 'jucator 0' });
@@ -161,9 +161,9 @@ test('reconectare, nume duble, public și pauză când pică ecranul', async (t)
   back.send({ t: 'rejoin', code, token: session.token });
   assert.equal((await back.until((m) => m.me)).me.name, 'Jucător 2');
 
-  const gone = players[0].next((m) => m.paused);
+  const gone = players[0].next((m) => m.tv === false);
   host.ws.close();
-  await gone;
+  assert.equal((await gone).paused, false);
   const host2 = await connect();
   host2.send({ t: 'host', code, token });
   const state = await host2.until((m) => m.t === 'state');
@@ -177,7 +177,7 @@ test('mesajele stricate nu dărâmă serverul', async (t) => {
   p.ws.send('nu e json');
   for (const m of [null, 5, {}, { t: 'in' }, { t: 'cmd', c: 'game', v: '__proto__' }, { t: 'cmd', c: 'avatar', v: 'x' }]) p.send(m);
   p.cmd('start');
-  const s = (await p.until((m) => m.screen?.type === 'wait')).screen;
+  const s = (await p.until((m) => m.screen?.type === 'rules')).screen;
   p.send({ t: 'in', key: s.key, text: {} });
   p.cmd('skip');
   const w = (await p.until((m) => m.screen?.type === 'write')).screen;
@@ -313,14 +313,62 @@ test('evacuarea merge doar de pe telefoane și se oprește singură dacă nu ră
   const dan = await connect();
   dan.send({ t: 'join', code, name: 'Dan' });
   await ana.until((m) => m.canStart);
-  ana.cmd('game', 'gogosi'); // celelalte jocuri cer un ecran mare
-  assert.equal((await ana.next((m) => m.gameId === 'gogosi')).canStart, false);
-  ana.cmd('game', 'evacuarea');
   ana.cmd('start');
   await ana.next((m) => m.screen?.type === 'rules');
   assert.equal(ana.state.paused, false);
   assert.equal((await ana.next((m) => m.phase === 'final', 30000)).screen.ranking.length, 2);
 });
+
+for (const [game, count, types] of [
+  ['replica', 3, ['rules', 'write', 'choose', 'question', 'result', 'scores', 'final']],
+  ['gogosi', 2, ['rules', 'choose', 'write', 'question', 'reveal', 'scores', 'final']],
+  ['mazgaleala', 3, ['rules', 'draw', 'write', 'choose', 'question', 'reveal', 'scores', 'final']],
+]) {
+  test(`${game} merge cap-coadă doar de pe telefoane, fără ecran mare`, async (t) => {
+    const { connect } = await setup(t, 0, 60);
+    const all = [await connect()];
+    all[0].send({ t: 'create', name: 'Ana' });
+    const { code } = await all[0].until((m) => m.t === 'joined');
+    for (let i = 1; i < count; i++) {
+      all.push(await connect());
+      all[i].send({ t: 'join', code, name: `Vecin ${i}` });
+      await all[i].until((m) => m.t === 'joined');
+    }
+    all.forEach(bot);
+    all[0].cmd('game', game);
+    await all[0].next((m) => m.gameId === game && m.canStart);
+    all[0].cmd('start');
+    const end = await all[0].next((m) => m.phase === 'final', 60000);
+    assert.equal(end.screen.ranking.length, count);
+    assert.ok(end.screen.ranking.some((p) => p.score > 0));
+    const states = all[0].log.filter((m) => m.screen);
+    const seen = new Set(states.map((m) => m.screen.type));
+    for (const type of types) assert.ok(seen.has(type), `telefonul nu arată ${type}`);
+    assert.ok(states.every((m) => !m.paused));
+    assert.ok(!JSON.stringify(states).includes('ecranul mare'));
+    for (const { screen: s } of states) { // cine a scris ce se află abia la sfârșit
+      if (['choose', 'question'].includes(s.type)) assert.ok(!/"(truth|authors?|pickers)"/.test(JSON.stringify(s)));
+    }
+    if (game !== 'mazgaleala') return;
+    // Desenul vine o dată, înainte să fie nevoie de el, și e altul la fiecare foaie, chiar și în partida următoare.
+    const arts = () => all[0].log.filter((m) => m.art).map((m) => m.art.id);
+    const check = () => {
+      let have = null;
+      for (const m of all[0].log) {
+        have = m.art?.id ?? have;
+        if (m.screen?.art) assert.equal(m.screen.art, have);
+      }
+      assert.equal(new Set(arts()).size, arts().length);
+    };
+    check();
+    const before = arts().length;
+    all[0].cmd('again');
+    await all[0].next((m) => m.phase === 'intro');
+    await all[0].next((m) => m.phase === 'final', 60000);
+    check();
+    assert.equal(arts().length, before * 2);
+  });
+}
 
 test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne lista', async (t) => {
   const asked = [];
@@ -485,7 +533,7 @@ test('fiecare telefon ține minte ce s-a jucat, iar camera nouă ține cont de t
   assert.equal(new Set(told(ana)).size, told(ana).length);
 });
 
-test('trecerea la un joc cu ecran mare: se poate închide fără ecran, iar cine lipsește puțin rămâne în cameră', async (t) => {
+test('trecerea de la un joc la altul: cine lipsește puțin rămâne în cameră, iar titlurile desenelor rămân secrete', async (t) => {
   const { connect } = await setup(t, 0, 2);
   const [ana, dan, eva] = [await connect(), await connect(), await connect()];
   ana.send({ t: 'create', name: 'Ana' });
@@ -495,18 +543,18 @@ test('trecerea la un joc cu ecran mare: se poate închide fără ecran, iar cine
   const { token } = await eva.until((m) => m.t === 'joined');
   await ana.until((m) => m.people?.length === 3);
   ana.cmd('game', 'mazgaleala');
-  assert.equal((await ana.next((m) => m.gameId === 'mazgaleala')).canStart, false);
+  assert.equal((await ana.next((m) => m.gameId === 'mazgaleala')).canStart, true);
   const tv = await connect();
   tv.send({ t: 'watch', code });
-  await ana.next((m) => m.canStart);
+  await tv.until((m) => m.t === 'state');
   ana.cmd('start');
   await ana.next((m) => m.phase === 'intro');
   ana.cmd('skip');
   await ana.next((m) => m.phase === 'draw');
-  assert.ok(!ana.log.some((m) => m.played)); // titlul desenelor nu se poate afla din istoric
+  assert.ok(![...ana.log, ...tv.log].some((m) => m.played)); // titlul desenelor nu se poate afla din istoric
   eva.ws.terminate();
   tv.ws.terminate();
-  assert.equal((await ana.next((m) => m.paused && m.canClose)).hostOnline, false);
+  assert.equal((await ana.next((m) => m.tv === false && m.canClose)).paused, false);
   ana.cmd('lobby');
   const back = await ana.next((m) => m.phase === 'lobby');
   assert.deepEqual(back.people.map((p) => p.online), [true, true, false]);

@@ -1,12 +1,16 @@
 // © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
 import { hash, shuffle } from '../util.js';
 
+/** Cât se arată despre un jucător lângă un răspuns sau în clasament. */
+export const look = ({ id, name, avatar, color }) => ({ id, name, avatar, color });
+
 /**
  * Baza tuturor jocurilor: faze cu cronometru, terminare mai devreme când au răspuns toți
  * și ciorne, ca un răspuns început să nu se piardă dacă expiră timpul.
  *
  * Fiecare joc definește hostView() și playerView(player). Cheia din playerView identifică
- * ecranul curent: un răspuns trimis pentru alt ecran e ignorat.
+ * ecranul curent: un răspuns trimis pentru alt ecran e ignorat. Telefoanele arată tot ce trebuie
+ * ca să se poată juca; ecranul mare (hostView) e doar în plus. `steps` sunt regulile de la început.
  */
 export class Game {
   constructor(room) {
@@ -105,25 +109,32 @@ export class Game {
   }
   markUsed(text) { this.room.markUsed(hash(text)); }
 
+  /** Cine nu are nimic de trimis vede totuși întrebarea și variantele. */
+  board(note, { label = this.where, ...rest }) {
+    return { type: 'question', key: `b-${this.seq}-${note}`, label, note, ...rest };
+  }
+
   wait(title, text = '') {
     return { type: 'wait', key: `wait-${this.seq}-${title}`, title, text };
   }
 
   commonPlayerView(member) {
-    if (this.phase === 'intro') return this.wait('Uită-te la ecranul mare', 'Acolo scrie cum se joacă.');
-    if (this.phase === 'scores') {
-      return member.audience ? this.wait('Clasamentul') : this.wait(`${member.score} puncte`, `Ești pe locul ${this.rank(member)}.`);
-    }
+    const key = `${this.phase}-${this.seq}`;
+    if (this.phase === 'intro') return { type: 'rules', key, title: this.constructor.title, steps: this.steps };
+    if (this.phase === 'scores') return { type: 'scores', key, label: this.where, ranking: this.ranking() };
     if (this.phase === 'final') {
       const rank = this.rank(member);
       return {
-        type: 'final', key: `final-${this.seq}`,
-        title: member.audience ? 'S-a terminat!' : rank === 1 ? 'Ai câștigat!' : `Locul ${rank}`,
-        text: member.audience ? 'Dacă e loc, data viitoare intri și tu în joc.' : `${member.score} puncte`,
+        type: 'final', key, ranking: this.ranking(),
+        title: member.audience ? 'S-a terminat!' : rank > 1 ? `Locul ${rank}` : this.players.some((p) => p !== member && this.rank(p) === 1) ? 'Egalitate!' : 'Ai câștigat!',
+        text: member.audience ? 'Dacă e loc, data viitoare intri și tu în joc.' : '',
       };
     }
     return null;
   }
 
+  ranking() {
+    return this.players.map((p) => ({ ...look(p), score: p.score, gain: p.score - p.prev, place: this.rank(p) })).sort((a, b) => a.place - b.place);
+  }
   rank(player) { return 1 + this.players.filter((p) => p.score > player.score).length; }
 }

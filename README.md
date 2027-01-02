@@ -1,10 +1,10 @@
 # Bairam la Bloc
 
-Jocuri de petrecere în română, pe modelul „un ecran mare + telefoanele prietenilor”. Deschizi o cameră, prietenii intră de pe telefon cu un link sau un cod de 4 litere și gata. Nimeni nu instalează nimic.
+Jocuri de petrecere în română, jucate de pe telefoane. Dacă vreți, le puteți vedea și pe un ecran mare. Deschizi o cameră, prietenii intră de pe telefon cu un link sau un cod de 4 litere și gata. Nimeni nu instalează nimic.
 
 | Joc | Jucători | Pe scurt |
 |---|---|---|
-| **Evacuarea** | 2–8 | Cultură generală: scrii un răspuns corect, dar altfel decât ceilalți. Merge și doar de pe telefoane. |
+| **Evacuarea** | 2–8 | Cultură generală: scrii un răspuns corect, dar altfel decât ceilalți. |
 | **Replica** | 3–8 | Doi jucători răspund la aceeași provocare, restul votează replica mai bună. |
 | **Gogoși** | 2–8 | Un fapt adevărat cu un cuvânt lipsă. Inventezi o minciună credibilă și cauți adevărul. |
 | **Mâzgăleala** | 3–8 | Desenezi ceva absurd pe telefon, ceilalți inventează titluri și îl caută pe cel adevărat. |
@@ -23,9 +23,11 @@ Cine vine după ce camera e plină sau jocul a început intră în public și vo
 - Dacă ar ieși toți odată, nu iese nimeni. După trei astfel de baraje la rând e egalitate (nu și în finala cu departajare).
 - Administratorul poate accepta un răspuns corect pe care jocul nu l-a recunoscut.
 
-Ca să joci fără televizor, apasă **Fă o cameră nouă** pe prima pagină, apoi **Invită prieteni**.
+## Cum pornești o partidă
 
-### Verificarea cu AI (opțională, gratuită)
+Pe telefon, apasă **Fă o cameră nouă** pe prima pagină, apoi **Invită prieteni**. Toate cele patru jocuri merg așa, fără ecran mare.
+
+## Verificarea cu AI la Evacuarea (opțională, gratuită)
 
 Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie gratuită, răspunsurile care nu sunt în liste sunt verificate de un model AI.
 
@@ -65,14 +67,14 @@ Pe planul gratuit serverul adoarme când nu îl folosește nimeni, deci prima de
 
 ## Când nu sunteți în aceeași cameră
 
-Apasă **Copiază invitația** pe ecranul mare și trimite linkul prietenilor. Ca să vadă toți jocul, împarte ecranul pe Discord sau Meet. Altfel, fiecare apasă pe telefon **Nu vezi ecranul mare?** sau deschide `/ecran?cod=ABCD` (cu codul vostru) pe laptop.
+Trimite invitația prietenilor și jucați fiecare de pe telefonul lui: întrebările, voturile și clasamentul apar acolo. Cine vrea și ecranul mare deschide `/ecran?cod=ABCD` (cu codul vostru) pe laptop sau televizor.
 
 ## Bine de știut
 
 - Primul intrat este **administratorul scării**: alege jocul și îl pornește de pe telefon.
 - Dacă se blochează telefonul sau se închide pagina, jucătorul revine la locul lui când o redeschide.
-- Dacă se închide ecranul mare, jocul intră pe pauză până revine (Evacuarea continuă pe telefoane).
-- Întrebările jucate sunt ținute minte în browserul de pe ecranul mare, ca să nu se repete seara următoare.
+- Dacă se închide ecranul mare, jocul continuă pe telefoane.
+- Întrebările jucate sunt ținute minte în browserul fiecărui telefon și al ecranului mare, ca să nu se repete seara următoare.
 - Naratorul apare doar dacă browserul are o voce în română (Microsoft Edge are de obicei).
 
 ## Adaugă întrebările voastre

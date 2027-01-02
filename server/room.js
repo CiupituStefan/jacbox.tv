@@ -44,9 +44,9 @@ export class Room {
     this.used.add(id);
     this.played.push(id);
   }
-  /** Ce nu i-am trimis încă. Pe telefoane, la jocurile cu secrete, abia la sfârșit: din istoric s-ar putea ghici titlul unui desen. */
+  /** Ce nu i-am trimis încă. La jocurile cu secrete, abia la sfârșit. */
   news(conn) {
-    if (this.game && !this.solo && this.game.phase !== 'final' && !conn.isHost) return undefined;
+    if (this.game?.constructor.secret && this.game.phase !== 'final') return undefined;
     const list = this.played.slice(conn.told ?? 0);
     conn.told = this.played.length;
     return list.length ? list : undefined;
@@ -85,10 +85,8 @@ export class Room {
     return t ? Math.max(0, t.handle ? t.ends - Date.now() : t.left) : null;
   }
 
-  get solo() { return Boolean(GAMES[this.gameId].solo); }
-  /** E cineva care vede jocul? Unele jocuri merg și doar de pe telefoane, restul cer un ecran mare. */
-  get hostOnline() { return this.solo ? !this.empty : this.screens.size > 0; }
-  get paused() { return Boolean(this.game) && this.game.phase !== 'final' && (this.userPaused || !this.hostOnline); }
+  /** Toate jocurile merg și doar de pe telefoane, așa că pauză se face singură numai dacă nu mai e nimeni. */
+  get paused() { return Boolean(this.game) && this.game.phase !== 'final' && (this.userPaused || this.empty); }
   syncPause() {
     if (this.paused) this.hold();
     else this.run();
@@ -250,7 +248,7 @@ export class Room {
 
   start() {
     const Kind = GAMES[this.gameId];
-    if (!this.hostOnline || this.members.filter((m) => m.conn && !m.audience).length < Kind.min) return;
+    if (this.members.filter((m) => m.conn && !m.audience).length < Kind.min) return;
     // Cine lipsește de mai mult timp nu intră în joc, dar dacă revine poate privi și prinde loc la următorul.
     for (const m of this.members) if (!this.isActive(m)) m.audience = true;
     this.fillSeats();
@@ -285,20 +283,22 @@ export class Room {
     const late = new Set(g?.input ? g.pending() : []);
     const shared = {
       turn: g?.input ? g.asked.map((m) => ({ ...look(m), done: !late.has(m) })) : null, // cine a trimis și cine nu
-      t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow, strikes: this.strikes, solo: this.solo,
+      t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow, strikes: this.strikes,
       phase: g ? g.phase : 'lobby', duel: Boolean(g?.rival), tv: this.screens.size > 0, ai: Boolean(this.judge), left: this.timeLeft, timed: Boolean(g?.input && !g.closing),
-      paused: this.paused, hostOnline: this.hostOnline, canStart: !g && this.hostOnline && seated.filter((m) => m.conn).length >= min,
+      paused: this.paused, canStart: !g && seated.filter((m) => m.conn).length >= min,
     };
     if (this.screens.size) {
       const view = {
         ...shared, key: g ? `${g.phase}-${g.seq}` : 'lobby', vip: vip?.id ?? null, crowd: this.members.length - seated.length,
         players: seated.map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, score: m.score, prev: m.prev, online: Boolean(m.conn) })),
-        view: g ? g.hostView() : null,
+        view: !g ? null : g.phase === 'intro' ? { steps: g.steps } : g.hostView(),
       };
       for (const s of this.screens) s.send({ ...view, played: this.news(s) });
     }
     for (const m of this.members) {
       if (!m.conn) continue;
+      const art = g?.art && m.conn.art !== g.art.id ? g.art : undefined;
+      if (art) m.conn.art = art.id;
       m.conn.send({
         ...shared,
         me: { id: m.id, name: m.name, avatar: m.avatar, color: m.color, score: m.score, audience: m.audience, vip: m === vip },
@@ -306,6 +306,7 @@ export class Room {
         canClose: Boolean(g) && m === vip && ![...this.screens].some((s) => s.isHost),
         actions: g?.actions?.(m) ?? [],
         played: this.news(m.conn),
+        art,
         taken: g ? [] : seated.filter((x) => x !== m).map((x) => x.avatar),
         count: seated.length,
         people: g ? [] : seated.map(look),

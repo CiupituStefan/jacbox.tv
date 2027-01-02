@@ -1,5 +1,5 @@
 // © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
-import { Game } from './game.js';
+import { Game, look } from './game.js';
 import { clean, normalize, pick, shuffle } from '../util.js';
 import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../content/replica.js';
 
@@ -8,7 +8,17 @@ const MAX = 60;
 /** Doi jucători răspund la aceeași provocare, restul votează replica mai bună. */
 export class Replica extends Game {
   static id = 'replica';
+  static title = 'Replica';
   static min = 3;
+
+  get steps() {
+    return [
+      'Primești pe telefon întrebări și propoziții la care să răspunzi.',
+      'Tu și un vecin răspundeți la aceeași. Ceilalți votează replica mai bună.',
+      'Runda a doua valorează dublu, iar în finală răspund toți la aceeași provocare.',
+    ];
+  }
+  get where() { return this.round === 3 ? 'Finala' : `Runda ${this.round}${this.round === 2 ? ', puncte duble' : ''}`; }
 
   begin() { this.startRound(1); }
 
@@ -140,8 +150,9 @@ export class Replica extends Game {
       };
     }
     if (this.phase === 'vote') {
-      if (!this.canVote(m)) return this.wait('E rândul tău pe ecran', 'Votează ceilalți. Fă-te că nu știi nimic.');
-      if (this.duel.votes.has(m.id)) return this.wait('Ai votat!');
+      const theme = { text: this.duel.text, options: this.duel.entries.map((e) => e.text) };
+      if (!this.canVote(m)) return this.board('E provocarea ta: votează ceilalți. Fă-te că nu știi nimic.', theme);
+      if (this.duel.votes.has(m.id)) return this.board('Ai votat! Îi așteptăm și pe ceilalți.', theme);
       const picks = this.picks(m);
       return {
         type: 'choose', key: `v-${this.duel.id}`, max: picks, text: this.duel.text,
@@ -149,12 +160,16 @@ export class Replica extends Game {
         options: this.duel.entries.map((e, id) => ({ id, text: e.text, mine: e.author === m })),
       };
     }
-    const mine = this.duel.entries.find((e) => e.author === m);
-    return mine ? this.wait(`+${mine.points}`, 'puncte pentru replica ta') : this.wait('Uită-te la ecranul mare');
+    return {
+      type: 'result', key: `r-${this.seq}`, label: this.where, text: this.duel.text, jinx: this.duel.jinx,
+      entries: this.duel.entries.map((e) => ({
+        ...look(e.author), text: e.text, votes: e.votes.map(look), crowd: Math.round(e.crowd * 100), percent: e.percent, points: e.points, sweep: e.sweep, safety: e.safety,
+      })),
+    };
   }
 
   hostView() {
-    const base = { round: this.round, rounds: 3 };
+    const base = { where: this.where };
     if (this.phase === 'write') {
       const left = new Set(this.pending());
       return { ...base, last: this.round === 3 ? this.duels[0].text : null, done: this.players.filter((p) => !left.has(p)).map((p) => p.id) };
