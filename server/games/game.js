@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { hash, shuffle } from '../util.js';
 
 /**

@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { distance, normalize } from './util.js';
 
 // Cuvinte care nu schimbă răspunsul: „Vârful Omu” = „Omu”, „râul Olt” = „Olt”.

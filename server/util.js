@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { randomBytes, randomInt } from 'node:crypto';
 
 export const token = () => randomBytes(16).toString('hex');

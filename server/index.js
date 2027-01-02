@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomInt } from 'node:crypto';
@@ -7,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Room } from './room.js';
+import { requireCredit } from './drepturi.js';
 import { createJudge, explain, findKey } from './arbitru.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
@@ -28,6 +30,7 @@ const escape = (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt()};`);
 const statusPage = ({ ok, title, text }) => `<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/css/baza.css"><link rel="stylesheet" href="/css/telefon.css"><body><div id="app"><div class="wait"><h2>${ok ? '✅' : '❌'} ${title}</h2><p>${escape(text)}</p><a class="link" href="/" style="color:inherit">Înapoi la joc</a></div></div></html>`;
 
 export function createApp({ speed = 1, judge = createJudge() } = {}) {
+  requireCredit();
   let status = null; // pagina /ai face o verificare adevărată: cel mult una pe minut, iar dacă merge, una la un sfert de oră
   const aiStatus = () => {
     if (!status || Date.now() > status.until) {

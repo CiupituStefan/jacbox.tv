@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { clean, normalize, shortId, token } from './util.js';
 import { Replica } from './games/replica.js';
 import { Gogosi } from './games/gogosi.js';

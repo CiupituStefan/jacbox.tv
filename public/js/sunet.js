@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 // Sunete și melodii sintetizate pe loc (fără fișiere) și naratorul, dacă browserul are voce în română.
 let ctx, out, tunes, hiss;
 const TUNES = 0.6; // melodiile stau sub efecte și sub vorbă

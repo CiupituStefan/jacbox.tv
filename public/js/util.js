@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 /** Creează un element: h('p.mic', { onclick }, 'text', altElement). Textul e mereu tratat ca text, nu ca HTML. */
 export function h(spec, props, ...children) {
   if (props instanceof Node || typeof props !== 'object' || Array.isArray(props) || props === null) {

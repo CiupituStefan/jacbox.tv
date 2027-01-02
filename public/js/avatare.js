@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 // Vecinii de bloc. Toți au aceeași față, desenată de `face`.
 const ink = '#17163b';
 const face = (x, y, gap = 9, mouth = 'M-5 9q5 6 10 0') => `<g transform="translate(${x} ${y})"><circle cx="${-gap}" r="5.4" fill="#fff"/><circle cx="${gap}" r="5.4" fill="#fff"/><circle cx="${-gap + 1.2}" cy="1" r="2.7" fill="${ink}"/><circle cx="${gap + 1.2}" cy="1" r="2.7" fill="${ink}"/><path d="${mouth}" transform="translate(0 1)" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/></g>`;

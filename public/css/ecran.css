@@ -1,3 +1,4 @@
+/* © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE. */
 /* Scena are mereu 100 × 56.25rem, deci arată la fel pe laptop și pe televizor. */
 html { font-size: min(1vw, 1.7778vh); height: 100%; }
 body { height: 100%; overflow: hidden; display: grid; place-items: center; color: var(--on-game); background: var(--wall, none), var(--game); font-size: 2rem; }

@@ -85,3 +85,7 @@ Sunt liste simple de text în `server/content/`:
 - `mazgaleala.js`: ce e de desenat
 
 După modificare rulează `npm test`, care verifică și conținutul.
+
+## Drepturi de autor
+
+© 2026-2027 [Ciupitu Stefan](https://ciupitustefan.com/). Toate drepturile rezervate. Poți rula jocul gratuit, pentru tine și prietenii tăi, dar mențiunea autorului trebuie să rămână vizibilă, iar publicarea cere acord scris. Detalii în [LICENSE](LICENSE).

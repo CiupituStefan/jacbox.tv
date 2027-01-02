@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { Game } from './game.js';
 import { clean, normalize, pick, shuffle } from '../util.js';
 import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../content/replica.js';

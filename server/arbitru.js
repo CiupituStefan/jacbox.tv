@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { clean } from './util.js';
 
 // Servicii cu plan gratuit, recunoscute după începutul cheii. Încercările se fac pe rând: dacă una nu merge, urmează alta.

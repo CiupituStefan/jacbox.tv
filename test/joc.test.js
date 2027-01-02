@@ -10,6 +10,8 @@ import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../server/content/replica.js';
 import { DRAWINGS } from '../server/content/mazgaleala.js';
 import { DOMAINS, KNOWN, QUESTIONS } from '../server/content/evacuarea.js';
 import { exact, find } from '../server/match.js';
+import { missingCredit, requireCredit } from '../server/drepturi.js';
+import { readFileSync } from 'node:fs';
 import { createJudge, explain, findKey } from '../server/arbitru.js';
 
 class Client {
@@ -458,4 +460,11 @@ test('cheia AI e găsită și sub alt nume, iar problemele se explică', async (
   assert.match(calls[0].url, /^https:\/\/openrouter\.ai\//);
   assert.ok(calls[0].models.every((m) => m.endsWith(':free') || m === 'openrouter/free')); // niciodată modele cu plată
   assert.equal(await title(createJudge({ key: open, request: async () => new Response('{}', { status: 404 }) })), 'Modelele gratuite sunt oprite în contul tău');
+});
+
+test('mențiunea autorului e la locul ei, iar fără ea serverul nu pornește', () => {
+  assert.deepEqual(missingCredit(), []);
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const without = (file) => (f) => (f === file ? read(f).replaceAll('copyright()', '').replaceAll('Ciupitu Stefan', 'Altcineva') : read(f));
+  for (const file of ['LICENSE', 'public/js/util.js', 'public/js/telefon.js', 'public/js/ecran.js']) assert.throws(() => requireCredit(without(file)), /Ciupitu Stefan/);
 });

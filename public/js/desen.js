@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { h } from './util.js';
 
 export const PENS = ['#17163b', '#e5362f', '#2f7de0', '#f5a800'];

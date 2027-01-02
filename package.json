@@ -2,6 +2,8 @@
   "name": "bairam-la-bloc",
   "version": "1.0.0",
   "description": "Jocuri de petrecere în română: un ecran mare, un cod de cameră și telefoanele prietenilor.",
+  "author": "Ciupitu Stefan (https://ciupitustefan.com/)",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "private": true,
   "scripts": {

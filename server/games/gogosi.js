@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { Bluff } from './bluff.js';
 import { shuffle } from '../util.js';
 import { FACTS } from '../content/gogosi.js';

@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { Game } from './game.js';
 import { capitalize, clean, hash, pick, shuffle } from '../util.js';
 import { find, same } from '../match.js';

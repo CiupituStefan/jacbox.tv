@@ -1,3 +1,4 @@
+// © Ciupitu Stefan, https://ciupitustefan.com/ | Mențiunea autorului nu poate fi ștearsă: vezi LICENSE.
 import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, plural, prose, refresh, store, versus, waitingFor } from './util.js';
 import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawPad } from './desen.js';
