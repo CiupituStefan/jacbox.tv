@@ -18,8 +18,9 @@ Cine vine după ce camera e plină sau jocul a început intră în public și vo
 - „vf moldoveanu”, „Moldoveanu” și „moldveanu” sunt același răspuns, scris corect.
 - La 3 X ești evacuat. Administratorul poate alege 1, 2 sau 3 înainte de start.
 - Când iese cineva, se trece la nivelul următor: ușor, mediu, greu. Se trece și după 5 întrebări la același nivel.
+- **Finala:** când rămân doi, ultimul evacuat devine „departajarea” și scrie și el. Finaliștii iau X dacă scriu ca el, greșesc sau nu răspund, dar nu și dacă scriu la fel între ei. X-urile de până atunci rămân, iar jocul ține până ajunge unul la limită. Dacă rămâne direct un singur jucător, a câștigat, fără finală.
 - Dacă majoritatea apasă **Skip**, se schimbă întrebarea și nu pierde nimeni nimic.
-- Dacă ar ieși toți odată, nu iese nimeni. După trei astfel de baraje la rând e egalitate.
+- Dacă ar ieși toți odată, nu iese nimeni. După trei astfel de baraje la rând e egalitate (nu și în finala cu departajare).
 - Administratorul poate accepta un răspuns corect pe care jocul nu l-a recunoscut.
 
 Ca să joci fără televizor, apasă **Fă o cameră nouă** pe prima pagină, apoi **Invită prieteni**.

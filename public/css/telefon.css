@@ -128,3 +128,4 @@ textarea::placeholder { color: #6b6a85; }
 .ranking i { font-style: normal; font-size: 1.2rem; min-width: 1.3rem; }
 .ranking b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home > .go.quiet { margin-top: -.5rem; }
+.rows li.rival { background: #a9dcf3; }

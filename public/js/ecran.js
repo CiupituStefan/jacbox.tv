@@ -144,8 +144,13 @@ const PHASES = {
   // Evacuarea
   level(s) {
     play('faza');
-    say(`Nivelul ${s.view.level}.`);
     const c = crew();
+    const { duel } = s.view;
+    if (duel) {
+      say(`Finala! ${duel.finalists.join(' contra ')}. Departajare: ${duel.name}.`);
+      return { el: h('div.scene', h('div.center', h('p.big', `Finala, nivel ${s.view.level}`), h('h1', duel.finalists.join(' contra ')), h('p.big', `Departajare: ${duel.name}. Cine scrie ca ${duel.name} ia un X.`)), c.row), update: c.update };
+    }
+    say(`Nivelul ${s.view.level}.`);
     return { el: h('div.scene', h('div.center', h('p.big', 'Nivelul'), h('h1.huge', s.view.level)), c.row), update: c.update };
   },
   answer(s) {
@@ -155,7 +160,7 @@ const PHASES = {
     play('faza');
     say(v.text);
     return {
-      el: h('div.scene', meter(v.where), h('div.center', notice(v.text, { header: 'Scrieți pe telefon un răspuns corect, diferit de al celorlalți' }), votes), c.row),
+      el: h('div.scene', meter(v.where), h('div.center', notice(v.text, { header: v.duel ? `Scrieți un răspuns corect, dar nu ce scrie ${v.duel.name}` : 'Scrieți pe telefon un răspuns corect, diferit de al celorlalți' }), votes), c.row),
       update: (x) => { c.update(x); votes.textContent = x.view.votes ? `Skip: ${x.view.votes} din ${x.view.needed} voturi` : ''; },
     };
   },
@@ -173,13 +178,13 @@ const PHASES = {
     play('suspans');
     play(v.rows.some((r) => r.status === 'ok') ? 'dezvaluire' : 'minciuna', 900);
     const list = h('div.cards');
-    const fate = (r) => (r.out ? 'Evacuat!' : { ok: '+1 punct', double: 'Același răspuns', wrong: 'Răspuns greșit', none: 'Fără răspuns' }[r.status]);
+    const fate = (r) => (r.rival ? `Departajare${r.status === 'ok' ? '' : ', fără răspuns corect'}` : r.out ? 'Evacuat!' : { ok: '+1 punct', double: v.duel ? 'La fel ca departajarea' : 'Același răspuns', wrong: 'Răspuns greșit', none: 'Fără răspuns' }[r.status]);
     const foot = h('p.foot');
     return {
-      el: h('div.scene.compact', meter(v.where), notice(v.text, { header: v.tie ? 'Ați fi ieșit toți, deci nu iese nimeni. Baraj!' : 'Rezultat', small: true }), list, foot),
+      el: h('div.scene.compact', meter(v.where), notice(v.text, { header: v.tie ? v.duel ? 'Ați fi ieșit amândoi, deci nu iese nimeni. Baraj!' : 'Ați fi ieșit toți, deci nu iese nimeni. Baraj!' : 'Rezultat', small: true }), list, foot),
       update: (x) => {
-        refresh(list, x.view.rows, () => x.view.rows.map((r) => h(`div.verd.${r.status}${r.out ? '.gone' : ''}`, face(r),
-          h('div', h('b', { style: { '--b': r.label.length > 22 ? '1.7rem' : '2.5rem' } }, r.label || '—'), h('span', `${r.name}: ${fate(r)}`)), marks(r.strikes, x.view.limit),
+        refresh(list, x.view.rows, () => x.view.rows.map((r) => h(`div.verd.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}`, face(r),
+          h('div', h('b', { style: { '--b': r.label.length > 22 ? '1.7rem' : '2.5rem' } }, r.label || '—'), h('span', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, x.view.limit),
           r.canAccept && !watchCode && h('button.accept', { onclick: () => cmd('accept', r.id) }, r.accepted ? 'Nu accepta' : 'Acceptă'))));
         foot.textContent = [x.view.hints.length && `Mai mergea și: ${x.view.hints.join(', ')}.`, x.view.ai && 'Verificat și cu AI.'].filter(Boolean).join(' ');
       },

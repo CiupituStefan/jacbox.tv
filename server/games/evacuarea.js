@@ -6,10 +6,14 @@ import { DOMAINS, KNOWN, QUESTIONS } from '../content/evacuarea.js';
 const LEVELS = ['ușor', 'mediu', 'greu'];
 const PER_LEVEL = 5; // după atâtea întrebări se trece mai departe chiar dacă nu a ieșit nimeni
 const MAX = 40;
+const SHORT = 18; // în finală vin doar întrebări cu cel mult atâtea răspunsuri, ca să se poată nimeri două la fel
 
 /**
  * Cultură generală: fiecare scrie un răspuns corect la care nu s-a mai gândit nimeni.
  * Același răspuns ca altcineva, unul greșit sau niciunul înseamnă un X; la destule X-uri ești evacuat.
+ *
+ * Când rămân doi, ultimul evacuat revine ca „departajare”: finaliștii iau X dacă scriu ca el (sau greșesc),
+ * dar nu și dacă scriu la fel între ei. Departajarea nu poate câștiga și nu primește puncte sau X-uri.
  */
 export class Evacuarea extends Game {
   static id = 'evacuarea';
@@ -22,29 +26,45 @@ export class Evacuarea extends Game {
     this.level = 1;
     this.onLevel = this.silent = this.ties = 0;
     this.domains = [];
+    this.rival = null;
+    this.rounds = 0;
     this.answers = new Map();
-    for (const p of this.players) { p.strikes = 0; p.out = false; }
+    for (const p of this.players) { p.strikes = 0; p.out = false; p.outAt = 0; }
   }
 
   get alive() { return this.players.filter((p) => !p.out); }
+  /** Cine scrie la întrebarea curentă: cei rămași și, în finală, departajarea. */
+  get seated() { return this.rival ? [...this.alive, this.rival] : this.alive; }
+
+  /** Departajarea e ultimul evacuat care mai e conectat. Dacă au ieșit mai mulți odată, se trage la sorți. */
+  chooseRival() {
+    const out = this.players.filter((p) => p.out && this.room.isActive(p));
+    const last = out.filter((p) => p.outAt === Math.max(...out.map((x) => x.outAt)));
+    if (this.alive.length !== 2) this.rival = null;
+    else if (!last.includes(this.rival)) this.rival = last.length ? pick(last) : null;
+  }
   get canSkip() { return ['intro', 'verdict'].includes(this.phase); }
   get steps() {
     return [
       'Primiți toți aceeași întrebare și fiecare scrie un răspuns corect. Micile greșeli de scriere se iartă.',
       `Răspuns corect și diferit de al celorlalți: un punct. Răspuns greșit sau identic cu al altcuiva: ${this.limit === 1 ? 'ești evacuat' : 'un X'}.`,
       `${this.limit === 1 ? '' : `La ${this.limit} X ești evacuat. `}Când iese cineva, întrebările devin mai grele. Câștigă ultimul rămas.`,
+      ...(this.players.length > 2 ? ['În finala în doi, ultimul evacuat e departajarea: iei X dacă scrii ca el, nu ca celălalt finalist.'] : []),
     ];
   }
 
   begin() { this.showLevel(); }
   showLevel() {
     this.onLevel = 0;
-    this.go('level', 3.5, this.ask);
+    const before = this.rival;
+    this.chooseRival();
+    this.go('level', this.rival && !before ? 7 : 3.5, this.ask);
   }
 
   ask() {
     const fresh = (list) => list.filter((q) => !this.room.used.has(hash(q.text)));
-    const level = QUESTIONS.filter((q) => q.level === this.level);
+    this.chooseRival();
+    const level = QUESTIONS.filter(({ level: n, answers: { labels } }) => n === this.level && labels.length >= this.seated.length && (!this.rival || labels.length <= SHORT));
     if (!fresh(level).length) for (const q of level) this.room.used.delete(hash(q.text));
     if (!this.domains.length) this.domains = shuffle(DOMAINS);
     // Domeniile vin pe rând; dacă unul s-a terminat la nivelul ăsta, îl sărim.
@@ -62,7 +82,7 @@ export class Evacuarea extends Game {
     this.go('answer', this.level === 3 ? Math.max(20, 40 - 5 * (this.onLevel - 1)) : 40, this.judge, { input: true });
   }
 
-  pending() { return this.alive.filter((p) => !this.answers.has(p)); }
+  pending() { return this.seated.filter((p) => !this.answers.has(p)); }
 
   submit(member, msg) {
     const text = clean(msg.text, MAX);
@@ -73,17 +93,17 @@ export class Evacuarea extends Game {
 
   // --- „Skip”: dacă vrea majoritatea celor rămași, se schimbă întrebarea ---
 
-  get voters() { return this.alive.filter((p) => this.room.isActive(p)); }
+  get voters() { return this.seated.filter((p) => this.room.isActive(p)); }
   get needed() { return Math.floor(this.voters.length / 2) + 1; }
   vote(member) {
-    if (this.phase !== 'answer' || !this.alive.includes(member)) return;
+    if (this.phase !== 'answer' || !this.seated.includes(member)) return;
     if (!this.votes.delete(member)) this.votes.add(member);
     if (this.voters.filter((p) => this.votes.has(p)).length < this.needed) return;
     this.onLevel--;
     this.go('skipped', 2.5, this.ask);
   }
   actions(member) {
-    if (this.phase !== 'answer' || !this.alive.includes(member)) return [];
+    if (this.phase !== 'answer' || !this.seated.includes(member)) return [];
     const on = this.votes.has(member);
     return [{ c: 'vote', on, label: `${on ? 'Ai votat skip' : 'Skip'} (${this.votes.size} din ${this.needed})` }];
   }
@@ -91,7 +111,7 @@ export class Evacuarea extends Game {
   // --- verificarea răspunsurilor ---
 
   judge() {
-    for (const p of this.alive) {
+    for (const p of this.seated) {
       const draft = !this.answers.has(p) && clean(this.drafts.get(p.id)?.text, MAX);
       if (draft) this.answers.set(p, draft);
     }
@@ -131,15 +151,18 @@ export class Evacuarea extends Game {
 
   /** Calculează rezultatul rundei fără să schimbe nimic: administratorul mai poate accepta un răspuns. */
   evaluate() {
-    const rows = this.alive.map((p) => {
+    const all = this.seated.map((p) => {
       const r = this.rulings.get(p);
       if (!r) return { p, status: 'none', label: '' };
       const ok = r.valid || this.extra.has(p);
       return { p, r, status: ok ? 'ok' : 'wrong', label: r.label, text: this.answers.get(p) };
     });
-    const ok = rows.filter((x) => x.status === 'ok');
+    const rival = all.find((x) => x.p === this.rival);
+    const rows = all.filter((x) => x !== rival);
+    const ok = all.filter((x) => x.status === 'ok');
     const twins = (a, b) => (a.r.id >= 0 && b.r.id >= 0 ? a.r.id === b.r.id : same(a.label, b.label));
-    for (const x of ok) if (ok.some((y) => y !== x && twins(x, y))) x.status = 'double';
+    const doubles = ok.filter((x) => (rival ? x !== rival && ok.includes(rival) && twins(x, rival) : ok.some((y) => y !== x && twins(x, y))));
+    for (const x of doubles) x.status = 'double';
     for (const x of rows) {
       x.strikes = x.p.strikes + (x.status === 'ok' ? 0 : 1);
       x.out = x.strikes >= this.limit;
@@ -149,7 +172,8 @@ export class Evacuarea extends Game {
     if (tie) for (const x of rows) { x.out = false; x.strikes = this.limit - 1; }
     const order = { ok: 0, double: 1, wrong: 2, none: 3 };
     rows.sort((a, b) => order[a.status] - order[b.status] || a.label.localeCompare(b.label, 'ro'));
-    return { rows, tie };
+    if (rival) Object.assign(rival, { strikes: rival.p.strikes, out: false });
+    return { rows, tie, rival };
   }
 
   showVerdict() {
@@ -159,7 +183,7 @@ export class Evacuarea extends Game {
   }
 
   accept(id) {
-    const player = this.alive.find((p) => p.id === id);
+    const player = this.seated.find((p) => p.id === id);
     const ruling = player && this.rulings.get(player);
     if (this.phase !== 'verdict' || !ruling || ruling.valid) return;
     if (!this.extra.delete(player)) this.extra.add(player);
@@ -168,17 +192,21 @@ export class Evacuarea extends Game {
 
   commit() {
     const { rows, tie } = this.evaluate();
+    this.rounds++;
     for (const x of rows) {
       x.p.strikes = x.strikes;
       x.p.out = x.out;
+      if (x.out) x.p.outAt = this.rounds;
       if (x.status === 'ok') this.award(x.p, 1);
     }
     this.silent = rows.every((x) => x.status === 'none') ? this.silent + 1 : 0;
     this.ties = tie ? this.ties + 1 : 0;
-    // Trei baraje la rând înseamnă egalitate; trei întrebări fără niciun răspuns, că nu mai joacă nimeni.
-    if (this.alive.length < 2 || this.silent >= 3 || this.ties >= 3) return this.finish();
-    if (this.level < 3 && (rows.some((x) => x.out) || this.onLevel >= PER_LEVEL)) {
-      this.level++;
+    // Trei întrebări fără niciun răspuns înseamnă că nu mai joacă nimeni. Trei baraje la rând înseamnă
+    // egalitate, dar nu și în finala cu departajare: aceea ține până ajunge cineva la limita de X-uri.
+    if (this.alive.length < 2 || this.silent >= 3 || (this.ties >= 3 && !this.rival)) return this.finish();
+    const someoneLeft = rows.some((x) => x.out);
+    if (someoneLeft || (this.level < 3 && this.onLevel >= PER_LEVEL)) {
+      this.level = Math.min(3, this.level + 1);
       return this.showLevel();
     }
     this.ask();
@@ -186,19 +214,19 @@ export class Evacuarea extends Game {
 
   // --- ce se vede ---
 
-  get where() { return `${this.question.domain}, nivel ${LEVELS[this.level - 1]}`; }
+  get where() { return `${this.rival ? 'Finala: ' : ''}${this.question.domain}, nivel ${LEVELS[this.level - 1]}`; }
 
   publicView() {
-    const base = { level: LEVELS[this.level - 1], limit: this.limit, strikes: Object.fromEntries(this.players.map((p) => [p.id, p.strikes])), out: this.players.filter((p) => p.out).map((p) => p.id) };
+    const base = { level: LEVELS[this.level - 1], limit: this.limit, strikes: Object.fromEntries(this.players.map((p) => [p.id, p.strikes])), out: this.players.filter((p) => p.out && p !== this.rival).map((p) => p.id), duel: this.rival && { id: this.rival.id, name: this.rival.name, finalists: this.alive.map((p) => p.name) } };
     if (this.phase === 'intro') return { ...base, steps: this.steps };
     if (['answer', 'check', 'skipped'].includes(this.phase)) {
       return { ...base, where: this.where, text: this.question.text, done: [...this.answers.keys()].map((p) => p.id), votes: this.votes.size, needed: this.needed };
     }
     if (this.phase === 'verdict') {
-      const { rows, tie } = this.evaluate();
+      const { rows, tie, rival } = this.evaluate();
       return {
         ...base, where: this.where, text: this.question.text, hints: this.hints.map(capitalize), ai: this.byAi, tie,
-        rows: rows.map((x) => ({ id: x.p.id, name: x.p.name, avatar: x.p.avatar, color: x.p.color, status: x.status, label: capitalize(x.label), text: x.text, strikes: x.strikes, out: x.out, canAccept: Boolean(x.r && !x.r.valid), accepted: this.extra.has(x.p) })),
+        rows: [rival, ...rows].filter(Boolean).map((x) => ({ rival: x === rival, id: x.p.id, name: x.p.name, avatar: x.p.avatar, color: x.p.color, status: x.status, label: capitalize(x.label), text: x.text, strikes: x.strikes, out: x.out, canAccept: Boolean(x.r && !x.r.valid), accepted: this.extra.has(x.p) })),
       };
     }
     return base;
@@ -207,15 +235,22 @@ export class Evacuarea extends Game {
 
   playerView(m) {
     const key = `${this.phase}-${this.seq}`;
-    const out = m.out && !m.audience;
+    const rival = m === this.rival;
+    const out = m.out && !m.audience && !rival;
     const v = this.publicView();
     if (this.phase === 'intro') return { type: 'rules', key, title: 'Evacuarea', steps: this.steps };
+    if (this.phase === 'level' && this.rival) {
+      const [a, b] = v.duel.finalists;
+      if (rival) return this.wait('Ești departajarea!', `Ghicește ce scriu ${a} și ${b}. Cine scrie ca tine ia un X.`);
+      if (this.alive.includes(m)) return this.wait('Finala!', `Nu scrie același lucru ca ${v.duel.name}: iei X. Dacă scrii ca celălalt finalist, nu pățești nimic.`);
+      return this.wait('Finala!', `${a} contra ${b}. Departajare: ${v.duel.name}.`);
+    }
     if (this.phase === 'level') return this.wait(`Nivelul ${v.level}`, out ? 'Ești evacuat, dar poți urmări jocul.' : 'Pregătește-te!');
     if (this.phase === 'skipped') return this.wait('Skip!', 'Majoritatea vrea altă întrebare.');
     if (this.phase === 'check') return { type: 'question', key, label: v.where, text: v.text, note: 'Se verifică răspunsurile…' };
     if (this.phase === 'answer') {
-      if (this.alive.includes(m) && !this.answers.has(m)) {
-        return { type: 'write', key: `a-${this.seq}`, label: v.where, text: v.text, max: MAX, placeholder: 'Un răspuns la care nu se gândesc ceilalți' };
+      if (this.seated.includes(m) && !this.answers.has(m)) {
+        return { type: 'write', key: `a-${this.seq}`, label: v.where, text: v.text, max: MAX, placeholder: rival ? 'Ce crezi că scriu finaliștii?' : this.rival ? `Orice, numai nu ce scrie ${this.rival.name}` : 'Un răspuns la care nu se gândesc ceilalți' };
       }
       const note = m.audience ? 'Privești din public.' : out ? 'Ești evacuat, dar poți urmări jocul.' : `Ai răspuns: ${this.answers.get(m)}. Îi așteptăm pe ceilalți.`;
       return { type: 'question', key: `${key}-gata`, label: v.where, text: v.text, note };

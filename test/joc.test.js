@@ -217,6 +217,41 @@ test('evacuarea: același răspuns și răspunsul greșit aduc X, iar la 3 X ie�
   assert.deepEqual(end.players.map((p) => p.score), [0, 2, 5]);
 });
 
+test('evacuarea: în finală contează doar răspunsul departajării, iar X-urile rămân', async (t) => {
+  const { host, players } = await setup(t, 4, 12);
+  const wrong = 'zzqqzzqq';
+  const play = (texts) => round(host, players, (q, i) => (typeof texts[i] === 'number' ? q.answers.labels[texts[i]] : texts[i]));
+  const strikes = (v) => players.map((p) => row(v, p)?.strikes);
+  host.cmd('strikes', 2);
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  await play([wrong, 0, 1, 2]);
+  let { verdict } = await play([wrong, wrong, 1, 2]); // iese primul; al doilea are un X
+  assert.equal(verdict.duel, null);
+  ({ verdict } = await play([null, wrong, 1, wrong])); // iese al doilea; rămân 2 și 3
+  assert.equal(row(verdict, players[1]).out, true);
+  const final = await host.next((m) => m.phase === 'level');
+  assert.equal(final.view.duel.name, 'Jucător 1'); // ultimul evacuat, nu primul
+  const { q, verdict: same } = await play([null, 1, 0, 0]); // finaliștii scriu la fel: nicio pedeapsă
+  assert.ok(q.answers.labels.length <= 18);
+  assert.deepEqual([2, 3].map((i) => row(same, players[i]).status), ['ok', 'ok']);
+  assert.deepEqual(strikes(same).slice(2), [0, 1]);
+  assert.equal(row(same, players[1]).rival, true);
+  assert.equal(row(same, players[0]), undefined);
+  ({ verdict } = await play([null, wrong, 0, 1])); // departajarea greșește: nu pățește nimeni nimic
+  assert.deepEqual(strikes(verdict).slice(2), [0, 1]);
+  ({ verdict } = await play([null, 0, 0, 1])); // primul finalist scrie ca departajarea
+  assert.equal(row(verdict, players[2]).status, 'double');
+  assert.deepEqual(strikes(verdict).slice(2), [1, 1]);
+  ({ verdict } = await play([null, 0, 0, 0])); // amândoi ca departajarea: baraj
+  assert.equal(verdict.tie, true);
+  await play([null, 0, 1, 0]);
+  const end = await host.next((m) => m.phase === 'final');
+  const scores = end.players.map((p) => p.score);
+  assert.equal(Math.max(...scores), scores[2]);
+  assert.ok(scores[2] > scores[3] && scores[3] > scores[1]);
+});
+
 test('evacuarea: skip doar cu majoritate, iar administratorul poate accepta un răspuns', async (t) => {
   const { host, players } = await setup(t, 3, 4);
   host.cmd('game', 'evacuarea');
@@ -328,7 +363,7 @@ test('conținutul e valid', () => {
     for (const text of list) assert.ok(!/[şţŞŢ]/.test(text), `sedilă în loc de virgulă: ${text}`);
   }
   for (const q of QUESTIONS) {
-    assert.ok(q.answers.labels.length >= 9, `prea puține răspunsuri: ${q.text}`);
+    assert.ok(q.answers.labels.length >= 4, `prea puține răspunsuri: ${q.text}`);
     const owner = new Map();
     for (const e of q.answers.entries) {
       assert.ok(e.sound && (owner.get(e.sound) ?? e.id) === e.id, `răspuns dublu: ${q.text} → ${e.name}`);
@@ -338,7 +373,9 @@ test('conținutul e valid', () => {
     for (const label of q.answers.labels) assert.ok(exact(q.answers, label) >= 0 && [...label].length <= 40, label);
   }
   assert.equal(new Set(QUESTIONS.map((q) => q.text)).size, QUESTIONS.length);
-  for (const d of DOMAINS) for (const level of [1, 2, 3]) assert.ok(QUESTIONS.filter((q) => q.domain === d && q.level === level).length >= 5, `${d} ${level}`);
+  for (const d of DOMAINS) for (const level of [1, 2, 3]) assert.ok(QUESTIONS.filter((q) => q.domain === d && q.level === level).length >= 10, `${d} ${level}`);
+  // Finala are nevoie de întrebări cu răspunsuri puține la nivelurile la care se poate ajunge în ea.
+  for (const level of [2, 3]) assert.ok(QUESTIONS.filter((q) => q.level === level && q.answers.labels.length <= 18).length >= 20, `finală ${level}`);
   for (const d of DRAWINGS) assert.ok([...d].length <= 45, d);
 });
 });

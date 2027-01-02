@@ -233,3 +233,12 @@ fasole:cl, fasole verde|fasole păstăi:clvm, fasole albă:cl, fasole roșie:cl,
 spanac:cvu, salată|salată verde|lăptuci|lăptucă:cvu, salată iceberg|iceberg:vu, ștevie:cvu, lobodă:cvu, urzică|urzici:cvu, măcriș:cvu, andive|andivă|cicoare:u, valeriană|fetică:vu, mangold|sfeclă elvețiană:vu, păpădie:vu, leurdă:cvu, untișor:vu
 mărar:cvu, leuștean:cvu, praz:cv, ceapă verde:cv, usturoi verde:cv, arpagic:v, șalotă|eșalotă|hașmă:g, ceapă roșie:g
 porumb:, sparanghel:v, anghinare:v, bame|okra|bamă:cv, fenicul:v, rubarbă|revent:, apio|țelină de pețiol:cv, lotus|rădăcină de lotus:g, muguri de bambus|bambus:, ciuperci|ciupercă|champignon:c, tomatillo:v, chayote:v, alge|algă|nori:v, germeni|germeni de soia:`);
+
+/** Alege din `items` răspunsurile numite, cu tot cu celelalte forme ale lor. Ce nu e acolo rămâne cum e scris. */
+export const take = (items, names) => [...new Set(list(names).map((name) => items.find((x) => x.split('|').includes(name)) ?? name))];
+/** La fel, dar numai pentru țări; un nume scris greșit oprește jocul la pornire. */
+export const lands = (names) => list(names).map((name) => {
+  const land = COUNTRIES.find((c) => c.name.split('|').includes(name));
+  if (!land) throw new Error(`Țară necunoscută în liste: ${name}`);
+  return land.name;
+});

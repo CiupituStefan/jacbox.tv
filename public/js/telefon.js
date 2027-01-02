@@ -226,12 +226,12 @@ const SCREENS = {
   question: (s) => [h('p.label', s.label), h('p.notice', s.text), h('p.hint', s.note)],
 
   verdict(s, m) {
-    const fate = (r) => (r.out ? 'Evacuat!' : r.status === 'ok' ? '+1 punct' : r.status === 'double' ? 'Același răspuns' : r.status === 'none' ? 'Fără răspuns' : 'Răspuns greșit');
+    const fate = (r) => (r.rival ? `Departajare${r.status === 'ok' ? '' : ', fără răspuns corect'}` : r.out ? 'Evacuat!' : r.status === 'ok' ? '+1 punct' : r.status === 'double' ? (s.duel ? 'La fel ca departajarea' : 'Același răspuns') : r.status === 'none' ? 'Fără răspuns' : 'Răspuns greșit');
     return [
       h('p.label', s.where), h('p.notice.small', s.text),
-      s.tie && h('p.hint', 'Ați fi ieșit toți odată, așa că nu iese nimeni. Baraj!'),
-      h('ul.rows', s.rows.map((r) => h(`li.${r.status}${r.out ? '.gone' : ''}${r.id === m.me.id ? '.mine' : ''}`, face(r),
-        h('div', h('b', r.label || '—'), h('small', `${r.name}: ${fate(r)}`)), marks(r.strikes, s.limit),
+      s.tie && h('p.hint', `Ați fi ieșit ${s.duel ? 'amândoi' : 'toți'} odată, așa că nu iese nimeni. Baraj!`),
+      h('ul.rows', s.rows.map((r) => h(`li.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}${r.id === m.me.id ? '.mine' : ''}`, face(r),
+        h('div', h('b', r.label || '—'), h('small', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, s.limit),
         r.canAccept && m.me.vip && h('button.link', { type: 'button', onclick: () => net.send({ t: 'cmd', c: 'accept', v: r.id }) }, r.accepted ? 'Nu accepta, e greșit' : 'Acceptă, e corect')))),
       s.hints.length > 0 && h('p.hint', `Mai mergea și: ${s.hints.join(', ')}.`),
       s.ai && h('p.hint.faint', 'Răspunsuri verificate și cu AI.'),
