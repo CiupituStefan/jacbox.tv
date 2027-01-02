@@ -33,6 +33,8 @@ Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă
 2. La **API Keys** creează o cheie și copiaz-o.
 3. În Render, deschide serviciul, intră la **Environment** și adaugă `GROQ_API_KEY` cu cheia ta.
 
+Ca să vezi dacă merge, deschide adresa jocului cu `/ai` la sfârșit: pagina îți spune dacă AI-ul răspunde și, dacă nu, ce e de făcut.
+
 Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Planul gratuit are o limită de verificări pe zi. Când se termină sau când AI-ul nu răspunde în câteva secunde, hotărăsc listele.
 
 ## Pornire acasă (toți pe același Wi-Fi)

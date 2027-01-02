@@ -6,6 +6,7 @@ import { DOMAINS, KNOWN, QUESTIONS } from '../content/evacuarea.js';
 const LEVELS = ['ușor', 'mediu', 'greu'];
 const PER_LEVEL = 5; // după atâtea întrebări se trece mai departe chiar dacă nu a ieșit nimeni
 const MAX = 40;
+const look = ({ id, name, avatar, color }) => ({ id, name, avatar, color });
 const SHORT = 18; // în finală vin doar întrebări cu cel mult atâtea răspunsuri, ca să se poată nimeri două la fel
 
 /**
@@ -219,7 +220,7 @@ export class Evacuarea extends Game {
   get where() { return `${this.rival ? 'Finala: ' : ''}${this.question.domain}, nivel ${LEVELS[this.level - 1]}`; }
 
   publicView() {
-    const base = { level: LEVELS[this.level - 1], limit: this.limit, strikes: Object.fromEntries(this.players.map((p) => [p.id, p.strikes])), out: this.players.filter((p) => p.out && p !== this.rival).map((p) => p.id), duel: this.rival && { id: this.rival.id, name: this.rival.name, finalists: this.alive.map((p) => p.name) } };
+    const base = { level: LEVELS[this.level - 1], limit: this.limit, strikes: Object.fromEntries(this.players.map((p) => [p.id, p.strikes])), out: this.players.filter((p) => p.out && p !== this.rival).map((p) => p.id), duel: this.rival && { ...look(this.rival), finalists: this.alive.map(look) } };
     if (this.phase === 'intro') return { ...base, steps: this.steps };
     if (['answer', 'check', 'skipped'].includes(this.phase)) {
       return { ...base, where: this.where, text: this.question.text, done: [...this.answers.keys()].map((p) => p.id), votes: this.votes.size, needed: this.needed };
@@ -228,7 +229,7 @@ export class Evacuarea extends Game {
       const { rows, tie, rival } = this.evaluate();
       return {
         ...base, where: this.where, text: this.question.text, hints: this.hints.map(capitalize), ai: this.byAi, tie,
-        rows: [rival, ...rows].filter(Boolean).map((x) => ({ rival: x === rival, id: x.p.id, name: x.p.name, avatar: x.p.avatar, color: x.p.color, status: x.status, label: capitalize(x.label), text: x.text, strikes: x.strikes, out: x.out, canAccept: Boolean(x.r && !x.r.valid), accepted: this.extra.has(x.p) })),
+        rows: [rival, ...rows].filter(Boolean).map((x) => ({ rival: x === rival, id: x.p.id, name: x.p.name, avatar: x.p.avatar, color: x.p.color, status: x.status, label: capitalize(x.label), text: x.text, strikes: x.strikes, hit: x.strikes > x.p.strikes, out: x.out, canAccept: Boolean(x.r && !x.r.valid), accepted: this.extra.has(x.p) })),
       };
     }
     if (this.phase === 'final') {
@@ -246,10 +247,11 @@ export class Evacuarea extends Game {
     const v = this.publicView();
     if (this.phase === 'intro') return { type: 'rules', key, title: 'Evacuarea', steps: this.steps };
     if (this.phase === 'level' && this.rival) {
-      const [a, b] = v.duel.finalists;
-      if (rival) return this.wait('Ești departajarea!', `Ghicește ce scriu ${a} și ${b}. Cine scrie ca tine ia un X.`);
-      if (this.alive.includes(m)) return this.wait('Finala!', `Nu scrie același lucru ca ${v.duel.name}: iei X. Dacă scrii ca celălalt finalist, nu pățești nimic.`);
-      return this.wait('Finala!', `${a} contra ${b}. Departajare: ${v.duel.name}.`);
+      const [a, b] = v.duel.finalists.map((p) => p.name);
+      const show = (title, text) => ({ ...this.wait(title, text), vs: v.duel });
+      if (rival) return show('Ești departajarea!', `Ghicește ce scriu ${a} și ${b}. Cine scrie ca tine ia un X.`);
+      if (this.alive.includes(m)) return show('Finala!', `Nu scrie același lucru ca ${v.duel.name}: iei X. Dacă scrii ca celălalt finalist, nu pățești nimic.`);
+      return show('Finala!', `${a} contra ${b}. Departajare: ${v.duel.name}.`);
     }
     if (this.phase === 'level') return this.wait(`Nivelul ${v.level}`, out ? 'Ești evacuat, dar poți urmări jocul.' : 'Pregătește-te!');
     if (this.phase === 'skipped') return this.wait('Skip!', 'Majoritatea vrea altă întrebare.');

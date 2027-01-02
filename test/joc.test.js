@@ -10,7 +10,7 @@ import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../server/content/replica.js';
 import { DRAWINGS } from '../server/content/mazgaleala.js';
 import { DOMAINS, KNOWN, QUESTIONS } from '../server/content/evacuarea.js';
 import { exact, find } from '../server/match.js';
-import { createJudge } from '../server/arbitru.js';
+import { createJudge, explain, findKey } from '../server/arbitru.js';
 
 class Client {
   constructor(port) {
@@ -351,7 +351,7 @@ test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne 
   } });
   assert.equal((await limited(one)).length, 1);
   assert.equal((await limited(one)).length, 1);
-  assert.deepEqual(used, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'openai/gpt-oss-20b']);
+  assert.deepEqual(used, ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'qwen/qwen3.8-27b']);
   assert.equal(createJudge({ key: '' }), null);
 });
 
@@ -406,4 +406,37 @@ test('conținutul e valid', () => {
   for (const level of [2, 3]) assert.ok(QUESTIONS.filter((q) => q.level === level && q.answers.labels.length <= 18).length >= 20, `finală ${level}`);
   for (const d of DRAWINGS) assert.ok([...d].length <= 45, d);
 });
+});
+
+test('se vede cine a intrat, cine a trimis răspunsul și cine nu', async (t) => {
+  const { host, players } = await setup(t, 3, 12);
+  const [ana, dan] = players;
+  const { people } = await ana.until((m) => m.people?.length === 3);
+  assert.deepEqual(people.map((p) => p.name), ['Jucător 0', 'Jucător 1', 'Jucător 2']);
+  assert.equal(new Set(people.map((p) => p.avatar)).size, 3);
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  const start = await host.next((m) => m.phase === 'answer');
+  assert.deepEqual(start.turn.map((p) => p.done), [false, false, false]);
+  await ana.until((m) => m.screen?.type === 'write');
+  ana.send({ t: 'in', key: ana.state.screen.key, text: 'ceva' });
+  const seen = await dan.until((m) => m.turn?.some((p) => p.done));
+  assert.deepEqual(seen.turn.map((p) => [p.name, p.done]), [['Jucător 0', true], ['Jucător 1', false], ['Jucător 2', false]]);
+  assert.ok(!JSON.stringify(seen).includes('ceva')); // se vede că a trimis, nu și ce a scris
+});
+
+test('cheia AI e găsită și sub alt nume, iar problemele se explică', async () => {
+  const key = `gsk_${'a1B2'.repeat(12)}`;
+  assert.equal(findKey({ GROQ_API_KEY: ` "${key}"\n` }), key);
+  assert.equal(findKey({ GROQ_API_KEY: `GROQ_API_KEY=${key}` }), key);
+  assert.equal(findKey({ PATH: '/bin', 'cheie ai': key }), key);
+  assert.equal(findKey({ PATH: '/bin' }), undefined);
+  const replies = (status) => createJudge({ key, request: async () => new Response('{}', { status, headers: { 'retry-after': '5' } }) });
+  const title = async (judge) => (await explain(judge)).title;
+  assert.equal(await title(null), 'AI-ul este oprit');
+  assert.equal(await title(replies(401)), 'Cheia nu este bună');
+  assert.equal(await title(replies(429)), 'S-a terminat limita gratuită');
+  assert.equal(await title(replies(500)), 'AI-ul nu răspunde');
+  const good = createJudge({ key, request: async () => Response.json({ choices: [{ message: { content: '{"results":[{"n":0,"valid":true,"form":"Moldoveanu"},{"n":1,"valid":false,"form":"?"}]}' } }] }) });
+  assert.equal((await explain(good)).ok, true);
 });

@@ -1,7 +1,7 @@
-import { connect, h, plural, prose, refresh, store } from './util.js';
-import { avatarSvg, colorOf } from './avatare.js';
+import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, plural, prose, refresh, store, versus, waitingFor } from './util.js';
+import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawingSvg } from './desen.js';
-import { audio, hasVoice, hush, play, say, unlock } from './sunet.js';
+import { audio, hasVoice, hush, music, play, say, tuneFor, unlock } from './sunet.js';
 
 const stage = document.getElementById('stage');
 const bar = document.getElementById('bar');
@@ -29,6 +29,10 @@ let origin = location.origin;
 let current = null; // { key, update }
 let deadline = null;
 let lastSecond = null;
+let tune = null;
+let tuneTimer;
+const float = floaters(14);
+audio.music = store.get('localStorage', 'bairam-muzica') ?? true;
 
 const net = connect({
   hello: () => (watchCode ? { t: 'watch', code: watchCode } : { t: 'host', ...room, used: store.get('localStorage', 'bairam-jucate') ?? [] }),
@@ -54,6 +58,8 @@ const cmd = (c, v) => net.send({ t: 'cmd', c, v });
 const byId = (id) => state.players.find((p) => p.id === id);
 const face = (p, cls = '') => h(`span.face${cls}`, { style: { '--c': colorOf(p) }, html: avatarSvg(p?.avatar ?? 0, colorOf(p)) });
 const tag = (p) => h('span.tag', { style: { '--c': colorOf(p) } }, face(p), h('b', p?.name ?? '?'));
+const character = (p) => AVATARS[p.avatar]?.[0] ?? '';
+const greet = greeter((p) => [face(p), h('div', h('b', p.name), h('span', `a intrat! E ${character(p)}.`))], () => play('interfon'));
 const wait = (ms) => ({ '--d': `${ms}ms` });
 
 /** Mărimea textului scade cu lungimea, ca să încapă mereu. */
@@ -70,17 +76,22 @@ function crew(ids) {
   const update = (s) => {
     const now = new Set(s.view.done ?? []);
     const gone = s.view.out ?? [];
-    if ([...now].some((id) => !done.has(id)) && row.childElementCount) play('pop');
+    const fresh = (id) => now.has(id) && !done.has(id) && row.childElementCount > 0;
+    const hop = new Set([...now].filter(fresh));
+    if (hop.size) play('pop');
     done = now;
-    row.replaceChildren(...s.players.filter((p) => !ids || ids(p)).map((p) => h(`div.mate${now.has(p.id) ? '.lit' : ''}${p.online && !gone.includes(p.id) ? '' : '.off'}`, face(p), h('b', p.name), s.view.strikes && marks(s.view.strikes[p.id], s.view.limit))));
+    const turn = new Map(s.turn?.map((p) => [p.id, p]));
+    const sent = stage.querySelector('.sent');
+    if (sent) sent.textContent = s.turn?.length ? waitingFor(s.turn) : '';
+    row.replaceChildren(...s.players.filter((p) => !ids || ids(p)).map((p) => h(`div.mate${now.has(p.id) ? '.lit' : ''}${hop.has(p.id) ? '.hop' : ''}${p.online && !gone.includes(p.id) ? '' : '.off'}`, h('span.seat', face(p), turn.has(p.id) && h(`i.state${turn.get(p.id).done ? '.yes' : ''}`, turn.get(p.id).done ? '✓' : [h('u'), h('u'), h('u')])), h('b', p.name), s.view.strikes && marks(s.view.strikes[p.id], s.view.limit))));
   };
   return { row, update };
 }
 
-const marks = (n, limit) => h('span.marks', Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}`, '✕')));
+const marks = (n, limit, hit) => h('span.marks', Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}${hit && i === n - 1 ? '.hit' : ''}`, '✕')));
 
 function meter(label) {
-  return h('div.top', h('span.label', label), h('span.clock', { 'aria-hidden': 'true' }));
+  return h('div.top', h('span.label', label), h('span.sent'), h('span.clock', { 'aria-hidden': 'true' }));
 }
 
 function wheres(v) {
@@ -103,7 +114,7 @@ const PHASES = {
     const status = h('p.status');
     let known = null;
     const el = h('div.lobby',
-      h('div.block', h('div.roof'), windows, h('div.ground', h('span.sign', 'Bairam la bloc'), h('span.door'))),
+      h('div.block', h('div.roof', h('div.bulbs', Array.from({ length: 18 }, () => h('i')))), windows, h('div.ground', h('span.sign', 'Bairam la bloc'), h('span.door'))),
       h('div.panel',
         h('div.intercom',
           h('div.howto', h('span', 'Intră de pe telefon pe'), h('b', origin.replace(/^https?:\/\//, '')), h('span', 'și scrie codul')),
@@ -112,14 +123,14 @@ const PHASES = {
         games, h('div.launch', start, status)));
     const update = (x) => {
       const ids = new Set(x.players.map((p) => p.id));
-      if (known && [...ids].some((id) => !known.has(id))) play('interfon');
+      greet.see(x.players);
       const before = known ?? new Set();
       known = ids;
       refresh(windows, [x.players, x.vip], () => Array.from({ length: 8 }, (_, i) => {
         const p = x.players[i];
         if (!p) return h('div.window', h('div.pane'), h('div.balcony'));
         return h(`div.window.lit${before.has(p.id) ? '' : '.new'}${p.online ? '' : '.off'}`, { style: { '--c': colorOf(p) } },
-          h('div.pane', face(p)), h('div.balcony', h('b', { style: { 'font-size': p.name.length > 9 ? '1.5rem' : '2rem' } }, p.name)), x.vip === p.id && h('small.vip', 'administrator'),
+          h('div.pane', face(p)), h('div.balcony', h('b', { style: { 'font-size': p.name.length > 9 ? '1.35rem' : '1.7rem' } }, p.name, h('small', character(p)))), x.vip === p.id && h('small.vip', 'administrator'),
           !watchCode && h('button.kick', { title: `Scoate din cameră: ${p.name}`, 'aria-label': `Scoate din cameră: ${p.name}`, onclick: () => cmd('kick', p.id) }, '×'));
       }));
       refresh(games, x.gameId, () => Object.entries(GAMES).map(([id, g]) => h('button.card', { 'data-game': id, 'aria-pressed': String(x.gameId === id), disabled: Boolean(watchCode), onclick: () => cmd('game', id) },
@@ -143,15 +154,16 @@ const PHASES = {
 
   // Evacuarea
   level(s) {
-    play('faza');
+    doors();
+    play(s.view.duel ? 'finala' : 'lift');
     const c = crew();
     const { duel } = s.view;
     if (duel) {
-      say(`Finala! ${duel.finalists.join(' contra ')}. Departajare: ${duel.name}.`);
-      return { el: h('div.scene', h('div.center', h('p.big', `Finala, nivel ${s.view.level}`), h('h1', duel.finalists.join(' contra ')), h('p.big', `Departajare: ${duel.name}. Cine scrie ca ${duel.name} ia un X.`)), c.row), update: c.update };
+      say(`Finala! ${duel.finalists.map((p) => p.name).join(' contra ')}. Departajare: ${duel.name}.`);
+      return { el: h('div.scene.duel', h('div.center', h('h1', 'Finala!'), versus(duel, face), h('p.big', `Cine scrie ca ${duel.name} ia un X.`))) };
     }
     say(`Nivelul ${s.view.level}.`);
-    return { el: h('div.scene', h('div.center', h('p.big', 'Nivelul'), h('h1.huge', s.view.level)), c.row), update: c.update };
+    return { el: h('div.scene', h('div.center', h('p.big', 'Nivelul'), h('h1.huge.letters', [...s.view.level].map((x, i) => h('span', { style: wait(450 + i * 90) }, x)))), c.row), update: c.update };
   },
   answer(s) {
     const v = s.view;
@@ -169,22 +181,29 @@ const PHASES = {
     return { el: h('div.scene', meter(s.view.where), h('div.center', notice(s.view.text, { header: 'Stop!' }), h('p.big', 'Se verifică răspunsurile…')), c.row), update: c.update };
   },
   skipped(s) {
-    play('pop');
+    play('skip');
     const c = crew();
-    return { el: h('div.scene', meter(s.view.where), h('div.center', h('h1.huge', 'Skip!'), h('p.big', 'Majoritatea vrea altă întrebare.')), c.row), update: c.update };
+    return { el: h('div.scene', meter(s.view.where), h('div.center', h('h1.huge.whoosh', 'Skip!'), h('p.big', 'Majoritatea vrea altă întrebare.')), c.row), update: c.update };
   },
   verdict(s) {
     const v = s.view;
+    // Răspunsurile se dezvăluie pe rând, fiecare cu sunetul lui.
+    const at = (i) => 700 + i * 420;
     play('suspans');
-    play(v.rows.some((r) => r.status === 'ok') ? 'dezvaluire' : 'minciuna', 900);
-    const list = h('div.cards');
+    if (v.tie) play('baraj', at(v.rows.length));
+    v.rows.forEach((r, i) => {
+      play(r.out ? 'evacuat' : r.hit ? 'gresit' : r.status === 'ok' && !r.rival ? 'corect' : 'pop', at(i));
+      if (r.out) setTimeout(() => { if (state?.key === s.key) shake(); }, at(i) + 700);
+    });
+    const list = h('div.cards.deal');
+    setTimeout(() => list.classList.remove('deal'), at(v.rows.length) + 1200);
     const fate = (r) => (r.rival ? `Departajare${r.status === 'ok' ? '' : ', fără răspuns corect'}` : r.out ? 'Evacuat!' : { ok: '+1 punct', double: v.duel ? 'La fel ca departajarea' : 'Același răspuns', wrong: 'Răspuns greșit', none: 'Fără răspuns' }[r.status]);
     const foot = h('p.foot');
     return {
       el: h('div.scene.compact', meter(v.where), notice(v.text, { header: v.tie ? v.duel ? 'Ați fi ieșit amândoi, deci nu iese nimeni. Baraj!' : 'Ați fi ieșit toți, deci nu iese nimeni. Baraj!' : 'Rezultat', small: true }), list, foot),
       update: (x) => {
-        refresh(list, x.view.rows, () => x.view.rows.map((r) => h(`div.verd.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}`, face(r),
-          h('div', h('b', { style: { '--b': r.label.length > 22 ? '1.7rem' : '2.5rem' } }, r.label || '—'), h('span', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, x.view.limit),
+        refresh(list, x.view.rows, () => x.view.rows.map((r, i) => h(`div.verd.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}`, { style: wait(at(i)) }, face(r),
+          h('div', h('b', { style: { '--b': r.label.length > 22 ? '1.7rem' : '2.5rem' } }, r.label || '—'), h('span', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, x.view.limit, r.hit), r.status === 'ok' && !r.rival && h('em.plus.sign', '+1'),
           r.canAccept && !watchCode && h('button.accept', { onclick: () => cmd('accept', r.id) }, r.accepted ? 'Nu accepta' : 'Acceptă'))));
         foot.textContent = [x.view.hints.length && `Mai mergea și: ${x.view.hints.join(', ')}.`, x.view.ai && 'Verificat și cu AI.'].filter(Boolean).join(' ');
       },
@@ -314,12 +333,12 @@ const PHASES = {
   final(s) {
     const ranked = s.view.ranking ?? s.players.map((p) => ({ ...p, place: 1 + s.players.filter((x) => x.score > p.score).length })).sort((a, b) => a.place - b.place);
     const best = ranked.filter((p) => p.place === 1);
-    play('victorie');
+    doors();
+    play('victorie', 500);
     say(best.length > 1 ? `Egalitate între ${best.map((p) => p.name).join(' și ')}!` : `A câștigat ${best[0].name}!`);
-    const confetti = h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 60 }, (_, i) => h('i', { style: { '--x': `${(i * 37) % 100}%`, '--c': ['#ffd84f', '#ff6f61', '#6fcf6a', '#4fb7f0', '#ff9ad0'][i % 5], '--d': `${(i * 230) % 3000}ms`, '--t': `${3200 + ((i * 431) % 2200)}ms` } })));
     return {
-      el: h('div.scene.final', confetti, h('h1', best.length > 1 ? 'Egalitate la penthouse!' : `${best[0].name} ia penthouse-ul!`),
-        h('div.winners', best.slice(0, 4).map((p) => h('div', face(p), best.length > 1 && h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))),
+      el: h('div.scene.final', confetti(60), h('h1', best.length > 1 ? 'Egalitate la penthouse!' : `${best[0].name} ia penthouse-ul!`),
+        h('div.winners', best.slice(0, 4).map((p) => h('div', h('span.crown', { html: CROWN }), face(p), best.length > 1 && h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))),
         h('div.rest', ranked.filter((p) => !best.includes(p)).map((p) => h('span', h('i.sign', String(p.place)), face(p), h('b', p.name), h('strong', String(p.score))))),
         !watchCode && h('div.launch', h('button.button', { onclick: () => cmd('again') }, 'Încă o tură'), h('button.button.quiet', { onclick: () => cmd('lobby') }, 'Alege alt joc'))),
     };
@@ -341,6 +360,9 @@ function render(s) {
   state = s;
   document.body.dataset.game = s.phase === 'lobby' ? '' : s.gameId;
   deadline = s.timed && !s.paused && s.left !== null ? Date.now() + s.left : null;
+  float(document.body.dataset.game);
+  if (s.phase !== 'lobby') greet.clear();
+  setTune(s);
   if (current?.key !== s.key) {
     hush();
     const { el, update } = PHASES[s.phase](s);
@@ -353,12 +375,32 @@ function render(s) {
   tick();
 }
 
+/** Muzica urmează fazele jocului. După un verdict sau o fanfară intră puțin mai târziu. */
+function setTune(s) {
+  const next = tuneFor(s);
+  const key = `${s.key}|${s.paused}`;
+  if (next === undefined || setTune.key === key) return;
+  setTune.key = key;
+  clearTimeout(tuneTimer);
+  const start = (name) => { tune = name; music(name); };
+  if (next === 'petrecere') { start(null); tuneTimer = setTimeout(start, 2600, next); }
+  else start(next);
+}
+
+function shake() {
+  stage.classList.remove('shake');
+  void stage.offsetWidth; // repornește animația
+  stage.classList.add('shake');
+}
+
 // --- cronometru și butoane ---
 
 function tick() {
   const el = stage.querySelector('.clock');
-  if (!el) return;
+  if (!el) return document.body.classList.remove('hurry');
   const left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
+  document.body.classList.toggle('hurry', left !== null && left <= 5);
+  if (left !== null && tune) music(tune, left <= 10);
   if (left !== null && left !== lastSecond && left <= 5 && left > 0) play('tic');
   lastSecond = left;
   el.textContent = left ?? '';
@@ -389,10 +431,12 @@ function controls() {
   const playing = !['lobby', 'final'].includes(state.phase);
   bar.classList.toggle('playing', playing);
   const button = (label, onclick, title) => h('button', { onclick: () => { onclick(); controls(); }, title }, label);
-  refresh(bar, [sound, audio, hasVoice(), Boolean(document.fullscreenElement), playing, state.paused, state.code, copied], () => [
+  refresh(bar, [sound, { ...audio }, hasVoice(), Boolean(document.fullscreenElement), playing, state.paused, state.code, copied], () => [
+    !playing && copyright(),
     !playing && navigator.clipboard && button(copied ? 'Invitație copiată!' : 'Copiază invitația', () => { copyInvite().catch(() => {}); }),
     !sound && button('Pornește sunetul', () => {}),
     sound && button(audio.on ? 'Oprește sunetul' : 'Pornește sunetul', () => { audio.on = !audio.on; if (!audio.on) hush(); }),
+    sound && audio.on && button(audio.music ? 'Oprește muzica' : 'Pornește muzica', () => { audio.music = !audio.music; store.set('localStorage', 'bairam-muzica', audio.music); }),
     sound && hasVoice() && audio.on && button(audio.voice ? 'Oprește naratorul' : 'Pornește naratorul', () => { audio.voice = !audio.voice; hush(); }),
     document.fullscreenEnabled && button(document.fullscreenElement ? 'Ieși din ecran complet' : 'Ecran complet', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())),
     playing && !watchCode && button(state.paused ? 'Continuă' : 'Pauză', () => cmd('pause', !state.paused)),

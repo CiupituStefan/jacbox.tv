@@ -1,6 +1,7 @@
-import { connect, h, plural, prose, refresh, store } from './util.js';
+import { confetti, connect, copyright, CROWN, doors, floaters, greeter, h, plural, prose, refresh, store, versus, waitingFor } from './util.js';
 import { AVATARS, avatarSvg, colorOf } from './avatare.js';
 import { drawPad } from './desen.js';
+import { audio, music, play, sleep, tuneFor, unlock } from './sunet.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -20,6 +21,19 @@ if (urlCode && session && session.code !== urlCode) session = null;
 let shownKey = null;
 let deadline = null;
 let toastTimer;
+let enterTimer;
+let tune = null;
+let lastSecond = null;
+const float = floaters(8);
+
+// Când camera are ecran mare, sunetul vine de acolo; altfel cântă telefonul. Butonul din antet are ultimul cuvânt.
+let wish = store.get('localStorage', 'bairam-sunet');
+audio.on = wish ?? false;
+audio.voice = false;
+for (const type of ['click', 'touchend', 'keydown']) addEventListener(type, () => { unlock().catch(() => {}); });
+addEventListener('click', (e) => { if (e.target.closest?.('button:not(.sound)')) play('atinge'); });
+document.addEventListener('visibilitychange', () => sleep(document.hidden));
+const SPEAKER = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${on ? '<path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>' : '<path d="m17 9.5 5 5m0-5-5 5"/>'}</svg>`;
 
 function toast(text) {
   toastEl.textContent = text;
@@ -52,6 +66,7 @@ const net = connect({
       net.stop();
       app.replaceChildren(message('Ai ieșit din joc', m.reason, h('button.go', { onclick: () => location.reload() }, 'Intră din nou')));
       document.body.removeAttribute('data-game');
+      music(null);
     } else if (m.t === 'note') {
       toast(m.text);
       app.querySelectorAll('[data-busy]').forEach((b) => { b.disabled = false; delete b.dataset.busy; });
@@ -64,6 +79,7 @@ function forget() {
   soft = false;
   shownKey = null;
   deadline = null;
+  greet.reset();
   store.del('sessionStorage', SESSION);
   store.del('localStorage', SESSION);
 }
@@ -104,7 +120,8 @@ function joinForm() {
       h('div.name', h('label', { htmlFor: 'nume' }, 'Numele tău'), name),
       button),
       !urlCode && h('button.go.quiet', { type: 'button', onclick: create }, 'Fă o cameră nouă'),
-      h('p.host-link', 'Ai un televizor sau un laptop?', h('a', { href: '/ecran' }, 'Deschide ecranul mare'))),
+      h('p.host-link', 'Ai un televizor sau un laptop?', h('a', { href: '/ecran' }, 'Deschide ecranul mare')),
+      copyright()),
   );
   if (!matchMedia('(pointer: coarse)').matches) (urlCode ? name : code).focus();
 }
@@ -122,16 +139,34 @@ function render(m) {
 
   let head = app.querySelector('header');
   if (!head) {
-    app.replaceChildren(h('header'), h('main.play'), h('footer'));
+    app.replaceChildren(h('header'), h('main.play'), h('div.turn'), h('footer'));
     head = app.querySelector('header');
     shownKey = null;
   }
-  head.replaceChildren(
+  audio.on = wish ?? !m.tv;
+  float(document.body.dataset.game);
+  refresh(head, [m.me, m.phase === 'lobby', m.code, audio.on], () => [
     h('span.who', { style: { '--c': colorOf(m.me) } }, h('span.face', { html: avatarSvg(m.me.avatar, colorOf(m.me)) }), h('b', m.me.name)),
     h('span.timer', { 'aria-hidden': 'true' }),
-    h('span.score', m.me.audience ? 'public' : m.phase === 'lobby' ? m.code : `${m.me.score}`),
-  );
+    h('span.end', h('span.score', m.me.audience ? 'public' : m.phase === 'lobby' ? m.code : `${m.me.score}`),
+      h('button.sound', { type: 'button', 'aria-pressed': String(audio.on), 'aria-label': audio.on ? 'Oprește sunetul' : 'Pornește sunetul', html: SPEAKER(audio.on), onclick: () => { wish = !audio.on; store.set('localStorage', 'bairam-sunet', wish); render(m); } })),
+  ]);
   tick();
+
+  if (m.phase === 'lobby') greet.see(m.people);
+  else greet.clear();
+
+  const turn = app.querySelector('.turn');
+  const list = m.turn?.length && !m.paused && m.screen.type !== 'draw' ? m.turn : null; // la desen, foaia are nevoie de tot ecranul
+  turn.hidden = !list;
+  turn.classList.toggle('small', ['write', 'choose'].includes(m.screen.type)); // cât scrii, lista stă restrânsă
+  if (list) {
+    const sent = list.filter((p) => p.done).length;
+    if (sent > (turn.sent ?? 0) && turn.key === m.screen.key) play('pop');
+    Object.assign(turn, { sent, key: m.screen.key });
+    refresh(turn, [list, m.me.id], () => [h('p', waitingFor(list)), h('ul', list.map((p) => h(`li${p.done ? '.yes' : ''}${p.online ? '' : '.off'}`, { style: { '--c': colorOf(p) } },
+      h('span.seat', face(p), h(`i.state${p.done ? '.yes' : ''}`, p.done ? '✓' : [h('u'), h('u'), h('u')])), h('div', h('b', p.id === m.me.id ? 'Tu' : p.name), h('small', p.done ? 'a trimis' : p.online ? 'se gândește' : 'deconectat')))))]);
+  }
 
   const footer = app.querySelector('footer');
   const pause = m.paused && (m.hostOnline || m.solo ? 'Joc pe pauză' : 'Ecranul mare s-a deconectat. Așteptăm să revină.');
@@ -141,26 +176,58 @@ function render(m) {
     m.paused && m.hostOnline && m.me.vip && h('button.go', { onclick: () => net.send({ t: 'cmd', c: 'pause', v: false }) }, 'Continuă jocul'),
     m.canSkip && !m.paused && h('button.go.quiet', { onclick: () => net.send({ t: 'cmd', c: 'skip' }) }, m.phase === 'intro' ? 'Sari peste explicații' : 'Mai departe'),
     m.canClose && m.phase === 'verdict' && h('button.link', { type: 'button', onclick: () => { if (confirm('Închizi jocul și vă întoarceți toți în hol?')) net.send({ t: 'cmd', c: 'lobby' }); } }, 'Închide jocul'),
+    ['lobby', 'final'].includes(m.phase) && copyright(),
   ].flat());
 
   const s = m.screen;
   const main = app.querySelector('main');
+  if (m.paused) music(null);
+  else if (tune && m.phase !== 'final') music(tune);
   main.inert = Boolean(m.paused);
   // Ecranele cu răspunsuri nu se redesenează cât timp scrii la ele.
   const live = ['lobby', 'final', 'verdict'].includes(s.type);
   if (s.key === shownKey && !live) return;
   const fresh = s.key !== shownKey;
   shownKey = s.key;
-  main.className = `play ${s.type}`;
-  refresh(main, live ? [s, m.me, m.taken, m.count, m.min, m.gameId, m.slow, m.strikes, m.hostOnline, m.canStart] : s, () => [SCREENS[s.type](s, m), (['lobby', 'wait'].includes(s.type) && !m.solo) && watchLink(m.code)].flat());
+  main.className = `play ${s.type}${fresh || main.classList.contains('enter') ? ' enter' : ''}`;
+  refresh(main, live ? [s, m.me, m.taken, m.people, m.ai, m.min, m.gameId, m.slow, m.strikes, m.hostOnline, m.canStart] : s, () => [SCREENS[s.type](s, m), (['lobby', 'wait'].includes(s.type) && !m.solo) && watchLink(m.code)].flat());
   if (fresh) {
+    clearTimeout(enterTimer);
+    enterTimer = setTimeout(() => main.classList.remove('enter'), 4500);
+    effects(m, s);
     scrollTo(0, 0);
     if (['write', 'choose', 'draw'].includes(s.type)) navigator.vibrate?.(60);
   }
 }
 
+/** Sunetul și vibrația potrivite pentru ecranul care tocmai a apărut. */
+function effects(m, s) {
+  const next = tuneFor(m);
+  if (next !== undefined) { tune = next; music(next === 'petrecere' ? null : next); }
+  if (s.type === 'verdict') {
+    play('suspans');
+    s.rows.forEach((r, i) => {
+      if (r.id !== m.me.id) return play('pop', at(i));
+      play(r.out ? 'evacuat' : r.hit ? 'gresit' : r.status === 'ok' && !r.rival ? 'corect' : 'pop', at(i));
+      if (r.hit) setTimeout(() => navigator.vibrate?.(r.out ? [120, 60, 300] : 150), at(i));
+    });
+    if (s.tie) play('baraj', at(s.rows.length));
+  } else if (m.phase === 'level') {
+    doors();
+    play(m.duel ? 'finala' : 'lift');
+  } else if (m.phase === 'skipped') play('skip');
+  else if (s.type === 'final') {
+    doors();
+    play('victorie', 500);
+    setTimeout(() => { if (shownKey === s.key) music('petrecere'); }, 2600);
+  } else if (['write', 'choose', 'draw', 'rules'].includes(s.type)) play('faza');
+}
+const at = (i) => 600 + i * 380; // răspunsurile se dezvăluie pe rând
+const wait = (ms) => ({ '--d': `${ms}ms` });
+
 function answer(key, data, button) {
   if (!net.send({ t: 'in', key, ...data })) return toast('Se reface conexiunea. Mai încearcă o dată.');
+  play('trimis');
   if (button) { button.disabled = true; button.dataset.busy = '1'; }
 }
 
@@ -177,9 +244,10 @@ async function invite(code) {
   }
 }
 
+const greet = greeter((p) => [face(p), h('div', h('b', p.name), h('span', `a intrat! E ${AVATARS[p.avatar][0]}.`))], () => { play('interfon'); navigator.vibrate?.(40); });
 const face = (p) => h('span.face', { style: { '--c': colorOf(p) }, html: avatarSvg(p.avatar, colorOf(p)) });
 /** X-urile strânse, din câte ai voie. */
-const marks = (n, limit) => h('span.marks', { 'aria-label': `${n} din ${limit} X` }, Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}`, '✕')));
+const marks = (n, limit, hit) => h('span.marks', { 'aria-label': `${n} din ${limit} X` }, Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}${hit && i === n - 1 ? '.hit' : ''}`, '✕')));
 
 /** Pentru cine joacă de la distanță și nu are televizorul în față. */
 const watchLink = (code) => h('p.host-link', 'Nu vezi ecranul mare?', h('a', { href: `/ecran?cod=${code}`, target: '_blank', rel: 'noopener' }, 'Deschide-l aici, în alt tab'));
@@ -198,7 +266,8 @@ const SCREENS = {
     const canInvite = (navigator.share || navigator.clipboard) && !['localhost', '127.0.0.1'].includes(location.hostname);
     return [
       h('section.invite', h('p', 'Codul camerei'), h('b.sign', m.code), canInvite && h('button.go', { type: 'button', onclick: () => invite(m.code) }, 'Invită prieteni'),
-        h('p.hint', m.count === 1 ? 'Deocamdată ești doar tu în cameră.' : `Sunteți ${m.count} în cameră.`)),
+        h('p.hint', m.count === 1 ? 'Deocamdată ești doar tu în cameră.' : `Sunteți ${m.count} în cameră:`),
+        h('ul.people', m.people.map((p) => h(`li${p.online ? '' : '.off'}`, { style: { '--c': colorOf(p) } }, face(p), h('div', h('b', p.name), h('small', p.online ? `${AVATARS[p.avatar][0]}${p.id === m.me.id ? ' (tu)' : ''}` : 'deconectat')))))),
       h('section', h('h2', 'Alege-ți vecinul'),
         h('div.avatars', AVATARS.map(([name], i) => h('button', {
           type: 'button', disabled: m.taken.includes(i), 'aria-pressed': String(m.me.avatar === i), 'aria-label': name, title: name,
@@ -214,14 +283,15 @@ const SCREENS = {
         }, `${n} X`))),
         h('label.check', h('input', { type: 'checkbox', checked: m.slow, onchange: (e) => net.send({ t: 'cmd', c: 'slow', v: e.target.checked }) }), 'Mai mult timp de gândire'),
         h('button.go', { type: 'button', disabled: !m.canStart, onclick: () => net.send({ t: 'cmd', c: 'start' }) }, 'Pornește jocul'),
+        m.solo && !m.ai && h('p.hint.faint', 'Răspunsurile se verifică doar după listele jocului. ', h('a', { href: '/ai', target: '_blank', rel: 'noopener' }, 'De ce nu merge AI-ul?')),
         h('p.hint', m.canStart ? 'Pornește când au intrat toți.' : need > 0 ? `Mai trebuie ${plural(need, 'jucător', 'jucători')} pentru ${GAMES[m.gameId]}.` : m.hostOnline ? 'Așteptăm să revină cine s-a deconectat.' : `${GAMES[m.gameId]} are nevoie de un ecran mare. Deschide linkul de mai jos pe un laptop sau televizor.`))
         : h('p.hint', 'Ești înăuntru! Administratorul pornește jocul când sunteți toți.'),
     ];
   },
 
-  wait: (s) => message(s.title, s.text),
+  wait: (s) => message(s.title, s.text, s.vs && versus(s.vs, face)),
 
-  rules: (s) => [h('h2', s.title), h('ol.steps', s.steps.map((text) => h('li', text)))],
+  rules: (s) => [h('h2', s.title), h('ol.steps', s.steps.map((text, i) => h('li', { style: wait(200 + i * 250) }, text)))],
 
   question: (s) => [h('p.label', s.label), h('p.notice', s.text), h('p.hint', s.note)],
 
@@ -230,15 +300,15 @@ const SCREENS = {
     return [
       h('p.label', s.where), h('p.notice.small', s.text),
       s.tie && h('p.hint', `Ați fi ieșit ${s.duel ? 'amândoi' : 'toți'} odată, așa că nu iese nimeni. Baraj!`),
-      h('ul.rows', s.rows.map((r) => h(`li.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}${r.id === m.me.id ? '.mine' : ''}`, face(r),
-        h('div', h('b', r.label || '—'), h('small', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, s.limit),
+      h('ul.rows', s.rows.map((r, i) => h(`li.${r.status}${r.out ? '.gone' : ''}${r.rival ? '.rival' : ''}${r.id === m.me.id ? '.mine' : ''}`, { style: wait(at(i)) }, face(r),
+        h('div', h('b', r.label || '—'), h('small', `${r.name}: ${fate(r)}`)), !r.rival && marks(r.strikes, s.limit, r.hit),
         r.canAccept && m.me.vip && h('button.link', { type: 'button', onclick: () => net.send({ t: 'cmd', c: 'accept', v: r.id }) }, r.accepted ? 'Nu accepta, e greșit' : 'Acceptă, e corect')))),
       s.hints.length > 0 && h('p.hint', `Mai mergea și: ${s.hints.join(', ')}.`),
       s.ai && h('p.hint.faint', 'Răspunsuri verificate și cu AI.'),
     ];
   },
 
-  final: (s, m) => message(s.title, s.text, s.ranking && h('ol.ranking', s.ranking.map((p) => h(`li${p.id === m.me.id ? '.mine' : ''}`, h('i.sign', String(p.place)), face(p), h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))), m.me.vip && h('div.stack',
+  final: (s, m) => message(s.title, s.text, /câștigat|Egalitate/.test(s.title) && [confetti(30), h('div.champion', h('span.crown', { html: CROWN }), face(m.me))], s.ranking && h('ol.ranking', s.ranking.map((p, i) => h(`li${p.id === m.me.id ? '.mine' : ''}`, { style: wait(700 + i * 150) }, h('i.sign', String(p.place)), face(p), h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))), m.me.vip && h('div.stack',
     h('button.go', { onclick: () => net.send({ t: 'cmd', c: 'again' }) }, 'Încă o tură'),
     h('button.go.quiet', { onclick: () => net.send({ t: 'cmd', c: 'lobby' }) }, 'Alege alt joc'))),
 
@@ -300,6 +370,10 @@ function tick() {
   const el = app.querySelector('.timer');
   if (!el) return;
   const left = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
+  if (left !== null && left !== lastSecond && left <= 5 && left > 0) play('tic');
+  lastSecond = left;
+  document.body.classList.toggle('hurry', left !== null && left <= 5);
+  if (left !== null && tune) music(tune, left <= 10);
   el.textContent = left ?? '';
   el.classList.toggle('late', left !== null && left <= 10);
 }

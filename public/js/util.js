@@ -78,3 +78,64 @@ export const store = {
 };
 
 export const plural = (n, one, many) => (n === 1 ? `un ${one}` : `${n} ${many}`);
+
+/** Ușile liftului se închid și se deschid peste ecran când se schimbă nivelul. */
+export function doors() {
+  const el = h('div.doors', { 'aria-hidden': 'true' }, h('i'), h('i'));
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1300);
+}
+
+const PAPER = ['#ffd84f', '#ff6f61', '#6fcf6a', '#4fb7f0', '#ff9ad0'];
+export const confetti = (n) => h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { style: { '--x': `${(i * 37) % 100}%`, '--c': PAPER[i % 5], '--d': `${(i * 230) % 3000}ms`, '--t': `${3200 + ((i * 431) % 2200)}ms` } })));
+
+const SIGNS = { evacuarea: '?!✕?', replica: '“!”?', gogosi: 'o?O!', mazgaleala: '~*○?' };
+/** Semne mari care plutesc încet în fundal, altele la fiecare joc. */
+export function floaters(n) {
+  const el = h('div.floaters', { 'aria-hidden': 'true' });
+  document.body.prepend(el);
+  return (game) => refresh(el, game, () => (SIGNS[game] ? Array.from({ length: n }, (_, i) => h('i.sign', { style: { '--x': `${(i * 61 + 7) % 96}%`, '--s': 1 + ((i * 7) % 5) / 3, '--t': `${16 + ((i * 5) % 13)}s`, '--d': `${-((i * 37) % 29)}s` } }, SIGNS[game][i % 4])) : []));
+}
+
+/** Cei doi finaliști față în față și, sub ei, departajarea. `face` desenează vecinul. */
+export const versus = (duel, face) => {
+  const side = (p, cls) => h(`div.${cls}`, face(p), h('b', p.name));
+  return h('div.versus', side(duel.finalists[0], 'one'), h('strong.sign', 'vs'), side(duel.finalists[1], 'two'), h('div.third', face(duel), h('b', duel.name), h('small', 'departajare')));
+};
+export const CROWN = '<svg viewBox="0 0 100 62" aria-hidden="true"><path d="M6 56 2 12l26 20L50 2l22 30 26-20-4 44z" fill="#ffd84f" stroke="#17163b" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="42" r="6" fill="#e5362f"/><circle cx="26" cy="45" r="4.5" fill="#4fb7f0"/><circle cx="74" cy="45" r="4.5" fill="#4fb7f0"/></svg>';
+
+/** Anunță pe rând cine a intrat: personajul, numele și cum se numește personajul. */
+export function greeter(draw, onshow) {
+  let known = null;
+  const queue = [];
+  let busy = false;
+  const next = () => {
+    const p = queue.shift();
+    busy = Boolean(p);
+    if (!p) return;
+    const el = h(`div.arrival${p.name.length > 8 ? '.long' : ''}`, { role: 'status' }, draw(p));
+    document.body.append(el);
+    onshow();
+    setTimeout(() => { el.remove(); next(); }, queue.length > 1 ? 1500 : 2600);
+  };
+  return {
+    see(people) {
+      if (known) queue.push(...people.filter((p) => !known.has(p.id)));
+      known = new Set(people.map((p) => p.id));
+      if (!busy) next();
+    },
+    /** A pornit jocul: anunțurile rămase nu mai au rost. */
+    clear() { queue.length = 0; document.querySelector('.arrival')?.remove(); },
+    reset() { known = null; queue.length = 0; },
+  };
+}
+
+/** „Așteptăm: Ana, Dan” sau „Au trimis toți!”. */
+export function waitingFor(turn) {
+  const late = turn.filter((p) => !p.done);
+  if (!late.length) return 'Au trimis toți!';
+  const names = late.slice(0, 3).map((p) => p.name).join(', ');
+  return `Au trimis ${turn.length - late.length} din ${turn.length}. Așteptăm: ${names}${late.length > 3 ? ` și încă ${late.length - 3}` : ''}`;
+}
+
+export const copyright = () => h('p.copyright', `© ${new Date().getFullYear()} `, h('a', { href: 'https://ciupitustefan.com/', target: '_blank', rel: 'noopener' }, 'Ciupitu Stefan'));

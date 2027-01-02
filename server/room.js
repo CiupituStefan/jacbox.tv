@@ -250,9 +250,12 @@ export class Room {
     const vip = this.vip;
     const seated = this.members.filter((m) => !m.audience);
     const min = GAMES[this.gameId].min;
+    const look = ({ id, name, avatar, color, conn }) => ({ id, name, avatar, color, online: Boolean(conn) });
+    const late = new Set(g?.input ? g.pending() : []);
     const shared = {
+      turn: g?.input ? g.asked.map((m) => ({ ...look(m), done: !late.has(m) })) : null, // cine a trimis și cine nu
       t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow, strikes: this.strikes, solo: this.solo,
-      phase: g ? g.phase : 'lobby', left: this.timeLeft, timed: Boolean(g?.input && !g.closing),
+      phase: g ? g.phase : 'lobby', duel: Boolean(g?.rival), tv: this.screens.size > 0, ai: Boolean(this.judge), left: this.timeLeft, timed: Boolean(g?.input && !g.closing),
       paused: this.paused, hostOnline: this.hostOnline, canStart: !g && this.hostOnline && seated.filter((m) => m.conn).length >= min,
     };
     if (this.screens.size) {
@@ -274,6 +277,7 @@ export class Room {
         used: m === vip && this.solo && g?.phase === 'verdict' ? [...this.used] : undefined,
         taken: g ? [] : seated.filter((x) => x !== m).map((x) => x.avatar),
         count: seated.length,
+        people: g ? [] : seated.map(look),
         screen: g ? g.playerView(m) : { type: 'lobby', key: 'lobby' },
       });
     }

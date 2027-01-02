@@ -25,6 +25,7 @@ export class Game {
     this.input = input;
     this.closing = false;
     this.drafts.clear();
+    this.asked = input ? this.pending().filter((p) => !p.audience) : []; // cei de la care așteptăm răspuns
     this.room.arm(seconds * 1000 * (input && this.room.slow ? 1.75 : 1), () => this.advance());
     this.room.push();
     if (input) this.check();
