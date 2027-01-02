@@ -212,7 +212,8 @@ export class Room {
         break;
       case 'kick': {
         const target = this.members.find((x) => x.id === msg.v);
-        if (target && target !== m) this.remove(target);
+        // De pe telefon se scot doar cei deconectați: dacă a revenit chiar acum, rămâne.
+        if (target && target !== m && !(msg.offline && target.conn)) this.remove(target);
         break;
       }
     }

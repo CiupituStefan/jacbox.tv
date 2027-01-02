@@ -146,6 +146,10 @@ textarea::placeholder { color: #6b6a85; }
 .invite .people b { color: inherit; font-size: 1rem; letter-spacing: 0; padding: 0; }
 .people small, .turn small { font-size: .85rem; }
 .off { opacity: .5; }
+/* Cel deconectat ia tot rândul când poate fi scos, ca să încapă butonul. */
+.people li:has(.kick) { grid-column: 1 / -1; opacity: 1; }
+.people li:has(.kick) > :not(.kick) { opacity: .6; }
+.kick { margin-left: auto; flex: none; min-height: 2.75rem; padding: 0 1.1rem; border-radius: .7rem; background: var(--red); color: var(--white); font-weight: 700; }
 .turn { background: var(--ink); color: var(--white); border-radius: 1rem; padding: .8rem; margin-bottom: .8rem; }
 .turn p { font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .turn ul { list-style: none; padding: 0; margin-top: .7rem; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .7rem; }

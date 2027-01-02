@@ -438,6 +438,22 @@ test('se vede cine a intrat, cine a trimis răspunsul și cine nu', async (t) =>
   assert.ok(!JSON.stringify(seen).includes('ceva')); // se vede că a trimis, nu și ce a scris
 });
 
+test('administratorul scoate din hol pe cine s-a deconectat', async (t) => {
+  const { players } = await setup(t, 3, 1);
+  const [ana, dan, eva] = players;
+  await ana.until((m) => m.people?.length === 3);
+  const [, danId, evaId] = ana.state.people.map((p) => p.id);
+  dan.ws.terminate();
+  await ana.next((m) => m.people?.some((p) => p.id === danId && !p.online));
+  eva.send({ t: 'cmd', c: 'kick', v: danId, offline: true }); // nu e administrator
+  ana.send({ t: 'cmd', c: 'kick', v: evaId, offline: true }); // e conectată, rămâne
+  await ana.next((m) => m.t === 'state');
+  assert.equal(ana.state.people.length, 3);
+  ana.send({ t: 'cmd', c: 'kick', v: danId, offline: true });
+  const after = await ana.next((m) => m.people?.length === 2);
+  assert.deepEqual(after.people.map((p) => p.name), ['Jucător 0', 'Jucător 2']);
+});
+
 test('cheia AI e găsită și sub alt nume, iar problemele se explică', async () => {
   const key = `gsk_${'a1B2'.repeat(12)}`;
   assert.equal(findKey({ GROQ_API_KEY: ` "${key}"\n` }), key);

@@ -288,7 +288,8 @@ const SCREENS = {
     return [
       h('section.invite', h('p', 'Codul camerei'), h('b.sign', m.code), canInvite && h('button.go', { type: 'button', onclick: () => invite(m.code) }, 'Invită prieteni'),
         h('p.hint', m.count === 1 ? 'Deocamdată ești doar tu în cameră.' : `Sunteți ${m.count} în cameră:`),
-        h('ul.people', m.people.map((p) => h(`li${p.online ? '' : '.off'}`, { style: { '--c': colorOf(p) } }, face(p), h('div', h('b', p.name), h('small', p.online ? `${AVATARS[p.avatar][0]}${p.id === m.me.id ? ' (tu)' : ''}` : 'deconectat')))))),
+        h('ul.people', m.people.map((p) => h(`li${p.online ? '' : '.off'}`, { style: { '--c': colorOf(p) } }, face(p), h('div', h('b', p.name), h('small', p.online ? `${AVATARS[p.avatar][0]}${p.id === m.me.id ? ' (tu)' : ''}` : 'deconectat')),
+          m.me.vip && !p.online && h('button.kick', { type: 'button', 'aria-label': `Scoate din cameră: ${p.name}`, onclick: () => net.send({ t: 'cmd', c: 'kick', v: p.id, offline: true }) }, 'Scoate'))))),
       h('section', h('h2', 'Alege-ți vecinul'),
         h('div.avatars', AVATARS.map(([name], i) => h('button', {
           type: 'button', disabled: m.taken.includes(i), 'aria-pressed': String(m.me.avatar === i), 'aria-label': name, title: name,

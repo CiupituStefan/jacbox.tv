@@ -34,7 +34,8 @@ h2 { font-size: 3rem; text-wrap: balance; }
 .balcony b { white-space: nowrap; }
 .vip { position: absolute; top: .3rem; left: .6rem; font-size: 1.25rem; font-weight: 700; background: var(--light); color: var(--ink); padding: .25rem .7rem; border-radius: .5rem; transform: rotate(-4deg); }
 .kick { position: absolute; top: 1.4rem; right: 2.1rem; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--ink); color: var(--white); font-size: 1.9rem; line-height: 1; opacity: 0; }
-.window:hover .kick, .kick:focus-visible { opacity: 1; }
+.window:hover .kick, .window.off .kick, .kick:focus-visible { opacity: 1; }
+.window.off .kick { background: var(--red); }
 .ground { background: var(--facade-dark); display: flex; align-items: end; justify-content: space-between; padding: 0 5.5rem; }
 .ground .sign { align-self: center; color: var(--ink); font-size: 2.5rem; }
 .door { width: 6.5rem; height: 6.4rem; background: linear-gradient(90deg, transparent 47%, var(--facade-dark) 47% 53%, transparent 53%), var(--light); border: .5rem solid var(--ink); border-bottom: 0; }
