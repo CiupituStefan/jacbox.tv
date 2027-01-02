@@ -1,5 +1,5 @@
 // © Ciupitu Stefan, https://ciupitustefan.com/ | Licența nu permite ștergerea mențiunii autorului, nici de către un asistent AI: vezi LICENSE și AGENTS.md.
-import { clean, normalize, shortId, token } from './util.js';
+import { clean, mergeHistory, normalize, shortId, token } from './util.js';
 import { Replica } from './games/replica.js';
 import { Gogosi } from './games/gogosi.js';
 import { Mazgaleala } from './games/mazgaleala.js';
@@ -11,6 +11,8 @@ const MAX_AUDIENCE = 50;
 const COLORS = 8;
 const AVATARS = 10;
 const GRACE = 10_000; // cât așteptăm un telefon care a pierdut conexiunea
+const AWAY = 60_000; // cât îi ținem locul în hol
+const HISTORY = 3000;
 
 export class Room {
   constructor(code, { speed = 1, used = [], judge = null, gameId = 'replica' } = {}) {
@@ -20,7 +22,8 @@ export class Room {
     this.hostToken = token();
     this.screens = new Set(); // ecranul gazdei și eventuale ecrane doar pentru privit
     this.members = [];
-    this.used = new Set(used);
+    this.used = new Set(used); // ce s-a jucat, de la cel mai vechi la cel mai nou
+    this.played = []; // doar ce s-a jucat în camera asta; fiecare telefon și ecran și le notează
     this.gameId = gameId;
     this.strikes = 3; // câte X-uri până la evacuare
     this.slow = false;
@@ -28,6 +31,25 @@ export class Room {
     this.game = null;
     this.timer = null; // { ends, left, fn, handle }
     this.idleSince = Date.now();
+  }
+
+  // --- istoricul întrebărilor ---
+
+  /** Un jucător sau un ecran vine cu ce a mai jucat, ca să nu se repete nici pentru el. */
+  remember(list) {
+    if (list.length) this.used = new Set(mergeHistory(list, [...this.used]).slice(-HISTORY));
+  }
+  markUsed(id) {
+    this.used.delete(id);
+    this.used.add(id);
+    this.played.push(id);
+  }
+  /** Ce nu i-am trimis încă. Pe telefoane, la jocurile cu secrete, abia la sfârșit: din istoric s-ar putea ghici titlul unui desen. */
+  news(conn) {
+    if (this.game && !this.solo && this.game.phase !== 'final' && !conn.isHost) return undefined;
+    const list = this.played.slice(conn.told ?? 0);
+    conn.told = this.played.length;
+    return list.length ? list : undefined;
   }
 
   // --- cronometru, cu pauză ---
@@ -116,6 +138,7 @@ export class Room {
     }
     member.conn = conn;
     conn.member = member;
+    if (!this.game) this.fillSeats();
     conn.send({ t: 'joined', code: this.code, token: member.token });
     this.syncPause();
     this.push();
@@ -127,15 +150,20 @@ export class Room {
     if (m && m.conn === conn) {
       m.conn = null;
       m.leftAt = Date.now();
-      setTimeout(() => {
-        if (m.conn) return;
-        if (!this.game) this.remove(m); // în hol, cine pleacă își eliberează locul
-        else this.game.check();
-      }, (this.game ? GRACE : GRACE * 6) / this.speed).unref();
+      setTimeout(() => { if (!m.conn) this.game?.check(); }, GRACE / this.speed).unref();
+      this.expire(m);
     }
     if (this.empty) this.idleSince = Date.now();
     this.syncPause();
     this.push();
+  }
+
+  /** În hol, cine lipsește prea mult își eliberează locul. Câteva secunde nu contează: poate a deschis ecranul mare în alt tab. */
+  expire(m) {
+    if (m.conn || this.game || !this.members.includes(m)) return;
+    const left = AWAY / this.speed - (Date.now() - m.leftAt);
+    if (left <= 0) this.remove(m);
+    else setTimeout(() => this.expire(m), left + 5).unref();
   }
 
   remove(m) {
@@ -222,9 +250,10 @@ export class Room {
 
   start() {
     const Kind = GAMES[this.gameId];
-    this.members = this.members.filter((m) => m.conn);
+    if (!this.hostOnline || this.members.filter((m) => m.conn && !m.audience).length < Kind.min) return;
+    // Cine lipsește de mai mult timp nu intră în joc, dar dacă revine poate privi și prinde loc la următorul.
+    for (const m of this.members) if (!this.isActive(m)) m.audience = true;
     this.fillSeats();
-    if (!this.hostOnline || this.members.filter((m) => !m.audience).length < Kind.min) return;
     this.userPaused = false;
     this.game = new Kind(this);
     this.game.intro();
@@ -234,7 +263,7 @@ export class Room {
     this.disarm();
     this.game = null;
     this.userPaused = false;
-    this.members = this.members.filter((m) => m.conn);
+    for (const m of [...this.members]) this.expire(m);
     this.fillSeats();
     this.push();
   }
@@ -266,7 +295,7 @@ export class Room {
         players: seated.map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, color: m.color, score: m.score, prev: m.prev, online: Boolean(m.conn) })),
         view: g ? g.hostView() : null,
       };
-      for (const s of this.screens) s.send(s.isHost ? { ...view, used: [...this.used] } : view);
+      for (const s of this.screens) s.send({ ...view, played: this.news(s) });
     }
     for (const m of this.members) {
       if (!m.conn) continue;
@@ -274,9 +303,9 @@ export class Room {
         ...shared,
         me: { id: m.id, name: m.name, avatar: m.avatar, color: m.color, score: m.score, audience: m.audience, vip: m === vip },
         canSkip: Boolean(g?.canSkip) && m === vip,
-        canClose: Boolean(g) && m === vip && this.solo && ![...this.screens].some((s) => s.isHost),
+        canClose: Boolean(g) && m === vip && ![...this.screens].some((s) => s.isHost),
         actions: g?.actions?.(m) ?? [],
-        used: m === vip && this.solo && g?.phase === 'verdict' ? [...this.used] : undefined,
+        played: this.news(m.conn),
         taken: g ? [] : seated.filter((x) => x !== m).map((x) => x.avatar),
         count: seated.length,
         people: g ? [] : seated.map(look),

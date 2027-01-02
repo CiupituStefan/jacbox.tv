@@ -28,6 +28,7 @@ export class Evacuarea extends Game {
     this.level = 1;
     this.onLevel = this.silent = this.ties = 0;
     this.domains = [];
+    this.roots = new Set();
     this.rival = null;
     this.rounds = 0;
     this.answers = new Map();
@@ -67,13 +68,16 @@ export class Evacuarea extends Game {
     const fresh = (list) => list.filter((q) => !this.room.used.has(hash(q.text)));
     this.chooseRival();
     const level = QUESTIONS.filter(({ level: n, answers: { common } }) => n === this.level && common >= this.seated.length && (!this.rival || common <= SHORT));
-    if (!fresh(level).length) for (const q of level) this.room.used.delete(hash(q.text));
+    // Aceeași temă cu altă literă („un oraș cu C”, „un oraș cu B”) nu vine de două ori într-o partidă.
+    const other = level.filter((q) => !this.roots.has(q.root));
+    const pool = fresh(other).length ? fresh(other) : fresh(level);
     if (!this.domains.length) this.domains = shuffle(DOMAINS);
     // Domeniile vin pe rând; dacă unul s-a terminat la nivelul ăsta, îl sărim.
-    const at = Math.max(0, this.domains.findIndex((d) => fresh(level).some((q) => q.domain === d)));
+    const at = Math.max(0, this.domains.findIndex((d) => pool.some((q) => q.domain === d)));
     const [domain] = this.domains.splice(at, 1);
-    const options = fresh(level).filter((q) => q.domain === domain);
-    this.question = pick(options.length ? options : fresh(level));
+    const options = pool.filter((q) => q.domain === domain);
+    this.question = options.length ? pick(options) : this.choose(pool.length ? pool : level, 1, (q) => q.text)[0];
+    this.roots.add(this.question.root);
     this.markUsed(this.question.text);
     this.answers.clear();
     this.votes = new Set();

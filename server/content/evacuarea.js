@@ -15,8 +15,10 @@ import plus2 from './evacuarea/plus-2.js';
 import plus3 from './evacuarea/plus-3.js';
 import plus4 from './evacuarea/plus-4.js';
 import wikidata from './evacuarea/wikidata.js';
+import nou from './evacuarea/nou.js';
+import { byLetter } from './evacuarea/litere.js';
 
-const ALL = [...geografie, ...istorie, ...sport, ...mancare, ...oameni, ...geografie2, ...istorie2, ...sport2, ...mancare2, ...oameni2];
+const ALL = [...geografie, ...istorie, ...sport, ...mancare, ...oameni, ...geografie2, ...istorie2, ...sport2, ...mancare2, ...oameni2, ...nou];
 
 /** Listele în plus, pe textul întrebării. Cheia e începutul textului („=” înseamnă exact textul) și trebuie să fie al unei singure întrebări. */
 function spread(...files) {
@@ -31,8 +33,12 @@ function spread(...files) {
 const more = spread(plus, plus2, plus3, plus4);
 const rare = spread(wikidata);
 
-/** O întrebare: domeniu, nivel (1 ușor, 2 mediu, 3 greu), text și răspunsurile acceptate. */
-export const QUESTIONS = ALL.map(([domain, level, text, answers, people]) => ({ domain, level, text, answers: prepare(answers, people, more.get(text), rare.get(text)) }));
+/** O întrebare: domeniu, nivel (1 ușor, 2 mediu, 3 greu), text, răspunsurile acceptate și tema (aceeași la variantele cu literă). */
+const question = ({ domain, level, text, root = text, answers, people, more, rare }) => ({ domain, level, text, root, answers: prepare(answers, people, more, rare) });
+export const QUESTIONS = [
+  ...ALL.map(([domain, level, text, answers, people]) => question({ domain, level, text, answers, people, more: more.get(text), rare: rare.get(text) })),
+  ...byLetter(ALL, more, rare).map(question),
+];
 
 export const DOMAINS = [...new Set(QUESTIONS.map((q) => q.domain))];
 

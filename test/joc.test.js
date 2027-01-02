@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { createApp } from '../server/index.js';
-import { disguise, isTruth, normalize } from '../server/util.js';
+import { disguise, hash, isTruth, mergeHistory, normalize } from '../server/util.js';
+import { Game } from '../server/games/game.js';
+import { Room } from '../server/room.js';
 import { cleanDrawing } from '../server/games/mazgaleala.js';
 import { FACTS } from '../server/content/gogosi.js';
 import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../server/content/replica.js';
@@ -452,6 +454,69 @@ test('administratorul scoate din hol pe cine s-a deconectat', async (t) => {
   ana.send({ t: 'cmd', c: 'kick', v: danId, offline: true });
   const after = await ana.next((m) => m.people?.length === 2);
   assert.deepEqual(after.people.map((p) => p.name), ['Jucător 0', 'Jucător 2']);
+});
+
+test('întrebările nu se repetă: întâi cele noi, apoi doar cele jucate demult', () => {
+  const list = Array.from({ length: 30 }, (_, i) => `q${i}`);
+  const room = new Room('TEST', { used: list.slice(0, 20).map(hash) });
+  const game = new Game(room);
+  assert.deepEqual(game.draw(list, 10).sort(), list.slice(20).sort());
+  // S-au jucat toate: revine ceva din prima treime, iar ce tocmai s-a jucat nu.
+  for (let i = 0; i < 10; i++) assert.ok(list.indexOf(game.draw(list, 1)[0]) < 20);
+  assert.equal(room.used.size, 30);
+  assert.equal(room.played.length, 20);
+  assert.deepEqual(mergeHistory(['a', 'b', 'c'], ['x', 'a']), ['b', 'x', 'a', 'c']);
+});
+
+test('fiecare telefon ține minte ce s-a jucat, iar camera nouă ține cont de toți', async (t) => {
+  const { connect, app } = await setup(t, 0, 60);
+  const ana = await connect();
+  const dan = await connect();
+  ana.send({ t: 'create', name: 'Ana', used: ['aaa'] });
+  const { code } = await ana.until((m) => m.t === 'joined');
+  dan.send({ t: 'join', code, name: 'Dan', used: ['bbb', 5, 'x'.repeat(50)] });
+  await ana.until((m) => m.canStart);
+  assert.deepEqual([...app.rooms.get(code).used].sort(), ['aaa', 'bbb']);
+  ana.cmd('start');
+  await ana.next((m) => m.phase === 'final', 30000);
+  const told = (c) => c.log.flatMap((m) => m.played ?? []);
+  assert.ok(told(ana).length >= 3);
+  assert.deepEqual(told(dan), told(ana)); // fiecare întrebare se trimite o singură dată
+  assert.equal(new Set(told(ana)).size, told(ana).length);
+});
+
+test('trecerea la un joc cu ecran mare: se poate închide fără ecran, iar cine lipsește puțin rămâne în cameră', async (t) => {
+  const { connect } = await setup(t, 0, 2);
+  const [ana, dan, eva] = [await connect(), await connect(), await connect()];
+  ana.send({ t: 'create', name: 'Ana' });
+  const { code } = await ana.until((m) => m.t === 'joined');
+  dan.send({ t: 'join', code, name: 'Dan' });
+  eva.send({ t: 'join', code, name: 'Eva' });
+  const { token } = await eva.until((m) => m.t === 'joined');
+  await ana.until((m) => m.people?.length === 3);
+  ana.cmd('game', 'mazgaleala');
+  assert.equal((await ana.next((m) => m.gameId === 'mazgaleala')).canStart, false);
+  const tv = await connect();
+  tv.send({ t: 'watch', code });
+  await ana.next((m) => m.canStart);
+  ana.cmd('start');
+  await ana.next((m) => m.phase === 'intro');
+  ana.cmd('skip');
+  await ana.next((m) => m.phase === 'draw');
+  assert.ok(!ana.log.some((m) => m.played)); // titlul desenelor nu se poate afla din istoric
+  eva.ws.terminate();
+  tv.ws.terminate();
+  assert.equal((await ana.next((m) => m.paused && m.canClose)).hostOnline, false);
+  ana.cmd('lobby');
+  const back = await ana.next((m) => m.phase === 'lobby');
+  assert.deepEqual(back.people.map((p) => p.online), [true, true, false]);
+  assert.equal(back.played.length, 3);
+  const again = await connect();
+  again.send({ t: 'rejoin', code, token });
+  assert.equal((await again.until((m) => m.me)).me.audience, false);
+  ana.cmd('game', 'evacuarea');
+  ana.cmd('start');
+  await ana.next((m) => m.phase === 'intro');
 });
 
 test('cheia AI e găsită și sub alt nume, iar problemele se explică', async () => {

@@ -68,12 +68,13 @@ export function createApp({ speed = 1, judge = createJudge() } = {}) {
 
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 160 * 1024 });
 
+  const history = (used) => (Array.isArray(used) ? used.filter((x) => typeof x === 'string' && x.length < 12).slice(-2000) : []);
+
   function newRoom(used, gameId) {
     if (rooms.size >= MAX_ROOMS) return null;
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-    const list = Array.isArray(used) ? used.filter((x) => typeof x === 'string' && x.length < 12).slice(0, 2000) : [];
-    const room = new Room(code, { speed, used: list, judge, gameId });
+    const room = new Room(code, { speed, used: history(used), judge, gameId });
     rooms.set(code, room);
     return room;
   }
@@ -97,6 +98,7 @@ export function createApp({ speed = 1, judge = createJudge() } = {}) {
       const port = host.match(/:(\d+)$/)?.[1];
       conn.send({ t: 'room', code: room.code, token: room.hostToken, origin: lan ? `http://${lan}${port ? `:${port}` : ''}` : null });
       conn.room = room;
+      room.remember(history(msg.used));
       room.addScreen(conn, true);
       return;
     }
@@ -119,8 +121,9 @@ export function createApp({ speed = 1, judge = createJudge() } = {}) {
       room.addScreen(conn, false);
     } else if (msg.t === 'rejoin') {
       const member = room.members.find((m) => m.token === msg.token);
-      if (!member || (msg.soft && member.conn)) return fail('Sesiunea s-a încheiat. Intră din nou.', { noRoom: true });
+      if (!member || (msg.soft && member.conn)) return fail('Sesiunea s-a încheiat. Intră din nou.', { noRoom: true, code: room.code });
       conn.room = room;
+      room.remember(history(msg.used));
       room.attach(member, conn);
     } else if (msg.t === 'join') {
       conn.room = room;
@@ -128,7 +131,7 @@ export function createApp({ speed = 1, judge = createJudge() } = {}) {
       if (problem) {
         conn.room = null;
         fail(problem);
-      }
+      } else room.remember(history(msg.used));
     }
   }
 

@@ -88,19 +88,22 @@ export class Game {
     this.room.push();
   }
 
-  /** Alege `count` elemente nefolosite încă în camera asta. */
+  /** Alege `count` elemente nejucate încă. Când nu mai ajung, revin cele jucate cel mai demult, niciodată cele recente. */
+  choose(list, count, textOf = (x) => x) {
+    const order = new Map([...this.room.used].map((id, i) => [id, i]));
+    const when = (x) => order.get(hash(textOf(x))) ?? -1;
+    const fresh = shuffle(list.filter((x) => when(x) < 0));
+    if (fresh.length >= count) return fresh.slice(0, count);
+    const old = list.filter((x) => when(x) >= 0).sort((a, b) => when(a) - when(b));
+    const missing = count - fresh.length;
+    return [...fresh, ...shuffle(old.slice(0, Math.max(missing, Math.ceil(list.length / 3)))).slice(0, missing)];
+  }
   draw(list, count, textOf = (x) => x) {
-    const used = this.room.used;
-    let fresh = list.filter((x) => !used.has(hash(textOf(x))));
-    if (fresh.length < count) {
-      for (const x of list) used.delete(hash(textOf(x)));
-      fresh = list;
-    }
-    const chosen = shuffle(fresh).slice(0, count);
+    const chosen = this.choose(list, count, textOf);
     for (const x of chosen) this.markUsed(textOf(x));
     return chosen;
   }
-  markUsed(text) { this.room.used.add(hash(text)); }
+  markUsed(text) { this.room.markUsed(hash(text)); }
 
   wait(title, text = '') {
     return { type: 'wait', key: `wait-${this.seq}-${title}`, title, text };

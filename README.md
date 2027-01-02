@@ -79,7 +79,7 @@ Apasă **Copiază invitația** pe ecranul mare și trimite linkul prietenilor. C
 
 Sunt liste simple de text în `server/content/`:
 
-- `evacuarea/`: întrebările pe domenii și niveluri; `|` desparte formele acceptate ale aceluiași răspuns
+- `evacuarea/`: întrebările pe domenii și niveluri; `|` desparte formele acceptate ale aceluiași răspuns; `litere.js` face singur variantele cu o literă („un oraș care începe cu B”)
 - `replica.js`: provocările; `{nume}` devine numele unui jucător din cameră
 - `gogosi.js`: fapte, cu `____` unde e golul
 - `mazgaleala.js`: ce e de desenat

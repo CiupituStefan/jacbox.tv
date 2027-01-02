@@ -61,6 +61,13 @@ export function isTruth(text, answers) {
   });
 }
 
+/** Unește două istorice (de la cel mai vechi la cel mai nou): contează cât de recent a fost jucat ceva în oricare din ele. */
+export function mergeHistory(a, b) {
+  const age = new Map();
+  for (const list of [a, b]) list.forEach((x, i) => age.set(x, Math.min(age.get(x) ?? Infinity, list.length - i)));
+  return [...age.keys()].sort((x, y) => age.get(y) - age.get(x));
+}
+
 /** Identificator stabil al unei întrebări, ca să nu se repete de la o seară la alta. */
 export function hash(text) {
   let h = 5381;

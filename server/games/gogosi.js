@@ -13,6 +13,7 @@ export class Gogosi extends Bluff {
 
   begin() {
     this.count = 0;
+    this.shown = new Set(); // subiectele deja oferite la alegere în partida asta
     this.order = shuffle(this.players);
     this.nextQuestion();
   }
@@ -26,9 +27,8 @@ export class Gogosi extends Bluff {
     const active = this.order.filter((p) => this.room.isActive(p));
     const turn = active.length ? active : this.order;
     this.chooser = turn[(this.count - 1) % turn.length];
-    const before = new Set(this.room.used);
-    this.topics = this.draw(FACTS, 4, (f) => f.text);
-    this.room.used = before; // doar subiectul ales se consideră jucat
+    this.topics = this.choose(FACTS.filter((f) => !this.shown.has(f)), 4, (f) => f.text); // doar subiectul ales se consideră jucat
+    for (const f of this.topics) this.shown.add(f);
     this.topic = null;
     this.go('topic', 20, () => this.ask(this.topic ?? this.topics[0]), { input: true });
   }

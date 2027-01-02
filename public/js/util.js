@@ -140,3 +140,13 @@ export function waitingFor(turn) {
 }
 
 export const copyright = () => h('p.copyright', `© ${new Date().getFullYear()} `, h('a', { href: 'https://ciupitustefan.com/', target: '_blank', rel: 'noopener' }, 'Ciupitu Stefan'));
+
+/** Întrebările deja jucate pe dispozitivul ăsta, de la cea mai veche la cea mai nouă, ca să nu se repete de la o seară la alta. */
+export const played = {
+  all: () => store.get('localStorage', 'bairam-jucate') ?? [],
+  add(list) {
+    if (!list?.length) return;
+    const fresh = new Set(list);
+    store.set('localStorage', 'bairam-jucate', [...played.all().filter((x) => !fresh.has(x)), ...fresh].slice(-1500));
+  },
+};
