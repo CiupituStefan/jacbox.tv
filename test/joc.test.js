@@ -8,6 +8,9 @@ import { cleanDrawing } from '../server/games/mazgaleala.js';
 import { FACTS } from '../server/content/gogosi.js';
 import { PROMPTS, FINAL_PROMPTS, SAFETY } from '../server/content/replica.js';
 import { DRAWINGS } from '../server/content/mazgaleala.js';
+import { DOMAINS, KNOWN, QUESTIONS } from '../server/content/evacuarea.js';
+import { exact, find } from '../server/match.js';
+import { createJudge } from '../server/arbitru.js';
 
 class Client {
   constructor(port) {
@@ -54,8 +57,8 @@ function bot(client, i) {
   };
 }
 
-async function setup(t, count, speed = 25) {
-  const app = createApp({ speed });
+async function setup(t, count, speed = 25, judge = null) {
+  const app = createApp({ speed, judge });
   app.server.listen(0);
   await once(app.server, 'listening');
   const { port } = app.server.address();
@@ -78,6 +81,8 @@ async function setup(t, count, speed = 25) {
 // Partidele stau mai mult în cronometre decât în calcule, așa că rulează toate odată.
 describe('bairam', { concurrency: true }, () => {
 for (const [game, count, phases] of [
+  ['evacuarea', 2, ['intro', 'level', 'answer', 'verdict', 'final']],
+  ['evacuarea', 8, ['answer', 'verdict', 'final']],
   ['replica', 3, ['intro', 'write', 'vote', 'result', 'scores', 'final']],
   ['replica', 8, ['write', 'vote', 'result', 'final']],
   ['gogosi', 2, ['intro', 'topic', 'lie', 'pick', 'reveal', 'scores', 'final']],
@@ -94,7 +99,7 @@ for (const [game, count, phases] of [
     players[0].cmd('start');
     const end = await host.until((m) => m.phase === 'final', 60000);
     for (const p of phases) assert.ok(seen.has(p), `lipsește faza ${p}`);
-    assert.ok(end.players.some((p) => p.score > 0));
+    if (game !== 'evacuarea') assert.ok(end.players.some((p) => p.score > 0)); // acolo roboții răspund aiurea
     players[0].cmd('again');
     await host.next((m) => m.phase === 'intro');
   });
@@ -177,6 +182,116 @@ test('mesajele stricate nu dărâmă serverul', async (t) => {
   assert.equal(host.state.phase, 'write');
 });
 
+/** Joacă o întrebare: fiecare jucător răspunde cu pick(întrebare, i); întoarce verdictul. */
+async function round(host, players, pick) {
+  const question = await host.next((m) => m.phase === 'answer');
+  const q = QUESTIONS.find((x) => x.text === question.view.text);
+  await Promise.all(players.map(async (p, i) => {
+    const text = pick(q, i);
+    const ready = (m) => m.phase === 'answer' && m.screen.text === q.text;
+    const s = ready(p.state) ? p.state : await p.next(ready);
+    if (text !== null && s.screen.type === 'write') p.send({ t: 'in', key: s.screen.key, text });
+  }));
+  return { q, verdict: (await host.next((m) => m.phase === 'verdict')).view };
+}
+const row = (verdict, p) => verdict.rows.find((r) => r.id === p.state.me.id);
+
+test('evacuarea: același răspuns și răspunsul greșit aduc X, iar la 3 X ieși și crește nivelul', async (t) => {
+  const { host, players } = await setup(t, 3, 12);
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  // Primii doi scriu același lucru (unul cu litere mari), al treilea ceva diferit.
+  const same = (q, i) => (i === 2 ? q.answers.labels[3] : i ? q.answers.labels[0].toUpperCase() : q.answers.labels[0]);
+  let { q, verdict } = await round(host, players, same);
+  assert.equal(q.level, 1);
+  assert.deepEqual(players.map((p) => row(verdict, p).status), ['double', 'double', 'ok']);
+  ({ verdict } = await round(host, players, (x, i) => (i === 0 ? 'zzqqzzqq' : x.answers.labels[i])));
+  assert.deepEqual(players.map((p) => row(verdict, p).status), ['wrong', 'ok', 'ok']);
+  assert.deepEqual(players.map((p) => row(verdict, p).strikes), [2, 1, 0]);
+  ({ verdict } = await round(host, players, (x, i) => (i === 0 ? null : x.answers.labels[i])));
+  assert.equal(row(verdict, players[0]).out, true);
+  assert.equal((await host.next((m) => m.phase === 'level')).view.level, 'mediu');
+  for (let i = 0; i < 2; i++) ({ q, verdict } = await round(host, players, (x, k) => (k === 1 ? 'zzqqzzqq' : x.answers.labels[k])));
+  assert.equal(q.level, 2);
+  const end = await host.next((m) => m.phase === 'final');
+  assert.deepEqual(end.players.map((p) => p.score), [0, 2, 5]);
+});
+
+test('evacuarea: skip doar cu majoritate, iar administratorul poate accepta un răspuns', async (t) => {
+  const { host, players } = await setup(t, 3, 4);
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  await host.next((m) => m.phase === 'intro');
+  host.cmd('skip');
+  const first = await host.next((m) => m.phase === 'answer');
+  players[1].cmd('vote');
+  await host.next((m) => m.view?.votes === 1);
+  assert.equal(host.state.phase, 'answer');
+  players[2].cmd('vote');
+  await host.next((m) => m.phase === 'skipped');
+  const { q, verdict } = await round(host, players, (x, i) => (i === 0 ? 'zzqqzzqq' : x.answers.labels[i]));
+  assert.notEqual(q.text, first.view.text);
+  assert.equal(row(verdict, players[0]).status, 'wrong');
+  players[1].cmd('accept', players[0].state.me.id); // nu e administrator
+  players[0].cmd('accept', players[0].state.me.id);
+  const after = await host.next((m) => m.view?.rows?.some((r) => r.accepted));
+  assert.ok(after.view.rows.every((r) => r.status === 'ok' && r.strikes === 0));
+});
+
+test('evacuarea merge doar de pe telefoane și se oprește singură dacă nu răspunde nimeni', async (t) => {
+  const { connect } = await setup(t, 0, 60);
+  const ana = await connect();
+  ana.send({ t: 'create', name: 'Ana' });
+  const { code } = await ana.until((m) => m.t === 'joined');
+  const dan = await connect();
+  dan.send({ t: 'join', code, name: 'Dan' });
+  await ana.until((m) => m.canStart);
+  ana.cmd('game', 'gogosi'); // celelalte jocuri cer un ecran mare
+  assert.equal((await ana.next((m) => m.gameId === 'gogosi')).canStart, false);
+  ana.cmd('game', 'evacuarea');
+  ana.cmd('start');
+  await ana.next((m) => m.screen?.type === 'rules');
+  assert.equal(ana.state.paused, false);
+  assert.equal((await ana.next((m) => m.phase === 'final', 30000)).screen.ranking.length, 2);
+});
+
+test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne lista', async (t) => {
+  let asked;
+  const fake = (reply) => ({ messages: { create: async (body) => {
+    asked = body;
+    const { raspunsuri } = JSON.parse(body.messages[0].content);
+    return { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ results: raspunsuri.map(reply) }) }] };
+  } } });
+  let label;
+  const judge = createJudge({ client: fake(({ n, text }) => ({ n, valid: text !== 'prostii', form: text === 'porecla' ? label : text })) });
+  const { host, players } = await setup(t, 4, 12, async (x) => { label = x.accepted[0]; return judge(x); });
+  host.cmd('game', 'evacuarea');
+  host.cmd('start');
+  const { q, verdict } = await round(host, players, (x, i) => [x.answers.labels[0], 'porecla', 'prostii', 'Ceva Nou Zzq'][i]);
+  assert.deepEqual(players.map((p) => row(verdict, p).status), ['double', 'double', 'wrong', 'ok']);
+  assert.equal(verdict.ai, true);
+  assert.equal(JSON.parse(asked.messages[0].content).intrebare, q.text);
+  assert.ok(!JSON.stringify(asked).includes('Jucător')); // numele nu pleacă spre AI
+
+  const broken = createJudge({ client: { messages: { create: async () => { throw new Error('test: picat'); } } } });
+  assert.equal(await broken({ text: 'x', texts: ['y'], accepted: [] }), null);
+  const capped = createJudge({ client: fake(({ n, text }) => ({ n, valid: true, form: text })), perDay: 1 });
+  assert.equal((await capped({ text: 'x', texts: ['y'], accepted: [] })).length, 1);
+  assert.equal(await capped({ text: 'x', texts: ['y'], accepted: [] }), null);
+  assert.equal(createJudge({ key: '' }), null);
+});
+
+test('răspunsurile scrise greșit se recunosc, cele nepotrivite nu', () => {
+  const check = (start, pairs) => {
+    const { answers } = QUESTIONS.find((q) => q.text.startsWith(start));
+    for (const [text, want] of Object.entries(pairs)) assert.equal(answers.labels[find(answers, text, KNOWN)] ?? null, want, `${start}: ${text}`);
+  };
+  check('Un vârf muntos', { 'vf moldoveanu': 'Moldoveanu', moldoveanu: 'Moldoveanu', moldveanu: 'Moldoveanu', omu: 'Omu', rodnei: 'Pietrosul Rodnei', everest: null });
+  check('Un fluviu sau un râu din Europa', { amazon: null, dunare: 'Dunărea', volga: 'Volga' });
+  check('O țară din Europa', { siria: null, germanja: 'Germania', anglia: 'Marea Britanie' });
+  check('O probă', { '100m': '100 metri', '300 metri': null });
+});
+
 test('normalizare și detectarea adevărului', () => {
   assert.equal(normalize('  O  Pisică! '), 'pisica');
   assert.ok(isTruth('unicorn', ['unicornul']));
@@ -201,6 +316,18 @@ test('conținutul e valid', () => {
     assert.equal(new Set(list).size, list.length);
     for (const text of list) assert.ok(!/[şţŞŢ]/.test(text), `sedilă în loc de virgulă: ${text}`);
   }
+  for (const q of QUESTIONS) {
+    assert.ok(q.answers.labels.length >= 9, `prea puține răspunsuri: ${q.text}`);
+    const owner = new Map();
+    for (const e of q.answers.entries) {
+      assert.ok(e.sound && (owner.get(e.sound) ?? e.id) === e.id, `răspuns dublu: ${q.text} → ${e.name}`);
+      owner.set(e.sound, e.id);
+      assert.ok(!/[şţŞŢ]/.test(e.name), e.name);
+    }
+    for (const label of q.answers.labels) assert.ok(exact(q.answers, label) >= 0 && [...label].length <= 40, label);
+  }
+  assert.equal(new Set(QUESTIONS.map((q) => q.text)).size, QUESTIONS.length);
+  for (const d of DOMAINS) for (const level of [1, 2, 3]) assert.ok(QUESTIONS.filter((q) => q.domain === d && q.level === level).length >= 5, `${d} ${level}`);
   for (const d of DRAWINGS) assert.ok([...d].length <= 45, d);
 });
 });

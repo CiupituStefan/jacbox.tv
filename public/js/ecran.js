@@ -8,6 +8,7 @@ const bar = document.getElementById('bar');
 const watchCode = new URLSearchParams(location.search).get('cod');
 
 const GAMES = {
+  evacuarea: { name: 'Evacuarea', players: '2–8 jucători', short: 'Cultură generală. Răspunde corect, dar altfel decât vecinii.' },
   replica: {
     name: 'Replica', players: '3–8 jucători', short: 'Dai cea mai amuzantă replică, iar restul votează.',
     steps: ['Primești pe telefon întrebări și propoziții la care să răspunzi.', 'Tu și un vecin răspundeți la aceeași. Ceilalți votează replica mai bună.', 'Runda a doua valorează dublu, iar în finală răspund toți la aceeași provocare.'],
@@ -68,18 +69,22 @@ function crew(ids) {
   let done = new Set();
   const update = (s) => {
     const now = new Set(s.view.done ?? []);
+    const gone = s.view.out ?? [];
     if ([...now].some((id) => !done.has(id)) && row.childElementCount) play('pop');
     done = now;
-    row.replaceChildren(...s.players.filter((p) => !ids || ids(p)).map((p) => h(`div.mate${now.has(p.id) ? '.lit' : ''}${p.online ? '' : '.off'}`, face(p), h('b', p.name))));
+    row.replaceChildren(...s.players.filter((p) => !ids || ids(p)).map((p) => h(`div.mate${now.has(p.id) ? '.lit' : ''}${p.online && !gone.includes(p.id) ? '' : '.off'}`, face(p), h('b', p.name), s.view.strikes && marks(s.view.strikes[p.id], s.view.limit))));
   };
   return { row, update };
 }
+
+const marks = (n, limit) => h('span.marks', Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}`, '✕')));
 
 function meter(label) {
   return h('div.top', h('span.label', label), h('span.clock', { 'aria-hidden': 'true' }));
 }
 
 function wheres(v) {
+  if (state.gameId === 'evacuarea') return v.where ?? '';
   if (state.gameId === 'gogosi') return `Întrebarea ${v.question} din ${v.questions}${v.mult > 1 ? `, puncte ×${v.mult}` : ''}`;
   if (state.gameId === 'replica') return v.round === 3 ? 'Finala' : `Runda ${v.round}${v.round === 2 ? ', puncte duble' : ''}`;
   return v.rounds > 1 ? `Runda ${v.round} din ${v.rounds}` : 'Galeria scării';
@@ -101,7 +106,7 @@ const PHASES = {
       h('div.block', h('div.roof'), windows, h('div.ground', h('span.sign', 'Bairam la bloc'), h('span.door'))),
       h('div.panel',
         h('div.intercom',
-          h('div.howto', h('span', 'Intră de pe telefon pe'), h('b', origin.replace(/^https?:\/\//, '')), h('span', 'și sună la interfon cu codul')),
+          h('div.howto', h('span', 'Intră de pe telefon pe'), h('b', origin.replace(/^https?:\/\//, '')), h('span', 'și scrie codul')),
           h('div.lcd.sign', s.code),
           h('img', { src: `/qr.svg?u=${encodeURIComponent(link)}`, alt: 'Cod QR pentru intrarea în cameră' })),
         games, h('div.launch', start, status)));
@@ -130,9 +135,55 @@ const PHASES = {
 
   intro(s) {
     const g = GAMES[s.gameId];
+    const steps = s.view.steps ?? g.steps;
     play('faza');
-    say(`${g.name}. ${g.steps.join(' ')}`);
-    return { el: h('div.intro', h('h1', g.name), h('ol', g.steps.map((text, i) => h('li', { style: wait(700 + i * 1900) }, h('i.sign', String(i + 1)), h('p', text))))) };
+    say(`${g.name}. ${steps.join(' ')}`);
+    return { el: h('div.intro', h('h1', g.name), h('ol', steps.map((text, i) => h('li', { style: wait(700 + i * 1900) }, h('i.sign', String(i + 1)), h('p', text))))) };
+  },
+
+  // Evacuarea
+  level(s) {
+    play('faza');
+    say(`Nivelul ${s.view.level}.`);
+    const c = crew();
+    return { el: h('div.scene', h('div.center', h('p.big', 'Nivelul'), h('h1.huge', s.view.level)), c.row), update: c.update };
+  },
+  answer(s) {
+    const v = s.view;
+    const c = crew();
+    const votes = h('p.big');
+    play('faza');
+    say(v.text);
+    return {
+      el: h('div.scene', meter(v.where), h('div.center', notice(v.text, { header: 'Scrieți pe telefon un răspuns corect, diferit de al celorlalți' }), votes), c.row),
+      update: (x) => { c.update(x); votes.textContent = x.view.votes ? `Skip: ${x.view.votes} din ${x.view.needed} voturi` : ''; },
+    };
+  },
+  check(s) {
+    const c = crew();
+    return { el: h('div.scene', meter(s.view.where), h('div.center', notice(s.view.text, { header: 'Stop!' }), h('p.big', 'Se verifică răspunsurile…')), c.row), update: c.update };
+  },
+  skipped(s) {
+    play('pop');
+    const c = crew();
+    return { el: h('div.scene', meter(s.view.where), h('div.center', h('h1.huge', 'Skip!'), h('p.big', 'Majoritatea vrea altă întrebare.')), c.row), update: c.update };
+  },
+  verdict(s) {
+    const v = s.view;
+    play('suspans');
+    play(v.rows.some((r) => r.status === 'ok') ? 'dezvaluire' : 'minciuna', 900);
+    const list = h('div.cards');
+    const fate = (r) => (r.out ? 'Evacuat!' : { ok: '+1 punct', double: 'Același răspuns', wrong: 'Răspuns greșit', none: 'Fără răspuns' }[r.status]);
+    const foot = h('p.foot');
+    return {
+      el: h('div.scene.compact', meter(v.where), notice(v.text, { header: v.tie ? 'Ați fi ieșit toți, deci nu iese nimeni. Baraj!' : 'Rezultat', small: true }), list, foot),
+      update: (x) => {
+        refresh(list, x.view.rows, () => x.view.rows.map((r) => h(`div.verd.${r.status}${r.out ? '.gone' : ''}`, face(r),
+          h('div', h('b', { style: { '--b': r.label.length > 22 ? '1.7rem' : '2.5rem' } }, r.label || '—'), h('span', `${r.name}: ${fate(r)}`)), marks(r.strikes, x.view.limit),
+          r.canAccept && !watchCode && h('button.accept', { onclick: () => cmd('accept', r.id) }, r.accepted ? 'Nu accepta' : 'Acceptă'))));
+        foot.textContent = [x.view.hints.length && `Mai mergea și: ${x.view.hints.join(', ')}.`, x.view.ai && 'Verificat și cu AI.'].filter(Boolean).join(' ');
+      },
+    };
   },
 
   // Replica
@@ -263,7 +314,7 @@ const PHASES = {
     const confetti = h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 60 }, (_, i) => h('i', { style: { '--x': `${(i * 37) % 100}%`, '--c': ['#ffd84f', '#ff6f61', '#6fcf6a', '#4fb7f0', '#ff9ad0'][i % 5], '--d': `${(i * 230) % 3000}ms`, '--t': `${3200 + ((i * 431) % 2200)}ms` } })));
     return {
       el: h('div.scene.final', confetti, h('h1', best.length > 1 ? 'Egalitate la penthouse!' : `${best[0].name} ia penthouse-ul!`),
-        h('div.winners', best.slice(0, 4).map((p) => h('div', face(p), best.length > 1 && h('b', p.name), h('strong', `${p.score} puncte`)))),
+        h('div.winners', best.slice(0, 4).map((p) => h('div', face(p), best.length > 1 && h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))),
         h('div.rest', ranked.filter((p) => !best.includes(p)).map((p) => h('span', h('i.sign', String(ranked.filter((x) => x.score > p.score).length + 1)), face(p), h('b', p.name), h('strong', String(p.score))))),
         !watchCode && h('div.launch', h('button.button', { onclick: () => cmd('again') }, 'Încă o tură'), h('button.button.quiet', { onclick: () => cmd('lobby') }, 'Alege alt joc'))),
     };

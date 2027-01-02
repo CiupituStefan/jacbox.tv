@@ -25,6 +25,7 @@
 [data-game='replica'] { --game: #d8322c; --game-line: rgb(0 0 0 / .07); --wall: repeating-linear-gradient(90deg, var(--game-line) 0 3rem, transparent 3rem 6rem); }
 [data-game='gogosi'] { --game: #f59cc0; --on-game: var(--ink); --game-line: rgb(255 255 255 / .38); --wall: radial-gradient(circle, var(--game-line) 0 .55rem, transparent .6rem) 0 0 / 4.5rem 4.5rem, radial-gradient(circle, var(--game-line) 0 .55rem, transparent .6rem) 2.25rem 2.25rem / 4.5rem 4.5rem; }
 [data-game='mazgaleala'] { --game: #a9dcf0; --on-game: var(--ink); --game-line: rgb(32 70 160 / .16); --wall: linear-gradient(var(--game-line) .1rem, transparent .1rem) 0 0 / 2.4rem 2.4rem, linear-gradient(90deg, var(--game-line) .1rem, transparent .1rem) 0 0 / 2.4rem 2.4rem; }
+[data-game='evacuarea'] { --game: #0e7355; --game-line: rgb(255 255 255 / .07); --wall: linear-gradient(135deg, var(--game-line) 25%, transparent 25% 50%, var(--game-line) 50% 75%, transparent 75%) 0 0 / 5rem 5rem; }
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }

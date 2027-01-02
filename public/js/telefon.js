@@ -4,7 +4,7 @@ import { drawPad } from './desen.js';
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
-const GAMES = { replica: 'Replica', gogosi: 'Gogoși', mazgaleala: 'Mâzgăleala' };
+const GAMES = { evacuarea: 'Evacuarea', replica: 'Replica', gogosi: 'Gogoși', mazgaleala: 'Mâzgăleala' };
 const SESSION = 'bairam-sesiune';
 
 let session = store.get('sessionStorage', SESSION);
@@ -44,8 +44,8 @@ const net = connect({
     } else if (m.t === 'err') {
       if (session) { forget(); joinForm(); } else {
         toast(m.text);
-        const b = app.querySelector('.join button');
-        if (b) b.disabled = false;
+        app.querySelectorAll('.home button').forEach((b) => { b.disabled = false; });
+        app.querySelector('.join')?.dispatchEvent(new Event('input'));
       }
     } else if (m.t === 'gone') {
       forget();
@@ -76,18 +76,23 @@ function joinForm() {
   const code = h('input', { id: 'cod', value: urlCode, maxLength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, required: true, 'aria-describedby': 'cod-ajutor' });
   const name = h('input', { id: 'nume', value: store.get('localStorage', 'bairam-nume') ?? '', maxLength: 12, autocomplete: 'nickname', required: true });
   const button = h('button.go', { type: 'submit' }, 'Sună la interfon');
+  const create = (e) => {
+    if (!name.value.trim()) { name.focus(); return toast('Scrie-ți întâi numele.'); }
+    store.set('localStorage', 'bairam-nume', name.value.trim());
+    if (net.send({ t: 'create', name: name.value, used: store.get('localStorage', 'bairam-jucate') ?? [] })) e.target.disabled = true;
+    else toast('Se reface conexiunea. Mai încearcă o dată.');
+  };
   const ready = () => { button.disabled = !(code.value.length === 4 && name.value.trim()); };
   code.oninput = () => {
     code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '');
     if (code.value.length === 4 && !name.value) name.focus();
-    ready();
   };
-  name.oninput = ready;
   ready();
   app.replaceChildren(
     h('main.home',
       h('h1.logo', h('span', 'Bairam'), h('small', 'la bloc')),
       h('form.join', {
+        oninput: ready,
         onsubmit: (e) => {
           e.preventDefault();
           store.set('localStorage', 'bairam-nume', name.value.trim());
@@ -95,10 +100,11 @@ function joinForm() {
           else toast('Se reface conexiunea. Mai încearcă o dată.');
         },
       },
-      h('div.code', h('label', { htmlFor: 'cod' }, 'Codul camerei'), code, h('p', { id: 'cod-ajutor' }, 'Cele 4 litere de pe ecranul mare')),
+      h('div.code', h('label', { htmlFor: 'cod' }, 'Codul camerei'), code, h('p', { id: 'cod-ajutor' }, 'Cele 4 litere primite de la prieteni')),
       h('div.name', h('label', { htmlFor: 'nume' }, 'Numele tău'), name),
       button),
-      h('p.host-link', 'Ești la televizor sau la laptop?', h('a', { href: '/ecran' }, 'Deschide o cameră nouă'))),
+      !urlCode && h('button.go.quiet', { type: 'button', onclick: create }, 'Fă o cameră nouă'),
+      h('p.host-link', 'Ai un televizor sau un laptop?', h('a', { href: '/ecran' }, 'Deschide ecranul mare'))),
   );
   if (!matchMedia('(pointer: coarse)').matches) (urlCode ? name : code).focus();
 }
@@ -110,6 +116,7 @@ function message(title, text, ...rest) {
 }
 
 function render(m) {
+  if (m.used) store.set('localStorage', 'bairam-jucate', m.used.slice(-1500));
   document.body.dataset.game = m.phase === 'lobby' ? '' : m.gameId;
   deadline = m.timed && m.left !== null && !m.paused ? Date.now() + m.left : null;
 
@@ -127,23 +134,25 @@ function render(m) {
   tick();
 
   const footer = app.querySelector('footer');
-  const pause = m.paused && (m.hostOnline ? 'Joc pe pauză' : 'Ecranul mare s-a deconectat. Așteptăm să revină.');
-  refresh(footer, [pause, m.me.vip, m.canSkip, m.phase], () => [
+  const pause = m.paused && (m.hostOnline || m.solo ? 'Joc pe pauză' : 'Ecranul mare s-a deconectat. Așteptăm să revină.');
+  refresh(footer, [pause, m.me.vip, m.canSkip, m.canClose, m.actions, m.phase], () => [
+    !m.paused && m.actions.map((a) => h('button.go.quiet', { type: 'button', 'aria-pressed': String(Boolean(a.on)), onclick: () => net.send({ t: 'cmd', c: a.c }) }, a.label)),
     pause && h('p.paused', pause),
     m.paused && m.hostOnline && m.me.vip && h('button.go', { onclick: () => net.send({ t: 'cmd', c: 'pause', v: false }) }, 'Continuă jocul'),
     m.canSkip && !m.paused && h('button.go.quiet', { onclick: () => net.send({ t: 'cmd', c: 'skip' }) }, m.phase === 'intro' ? 'Sari peste explicații' : 'Mai departe'),
-  ]);
+    m.canClose && m.phase === 'verdict' && h('button.link', { type: 'button', onclick: () => { if (confirm('Închizi jocul și vă întoarceți toți în hol?')) net.send({ t: 'cmd', c: 'lobby' }); } }, 'Închide jocul'),
+  ].flat());
 
   const s = m.screen;
   const main = app.querySelector('main');
   main.inert = Boolean(m.paused);
   // Ecranele cu răspunsuri nu se redesenează cât timp scrii la ele.
-  const live = ['lobby', 'final'].includes(s.type);
+  const live = ['lobby', 'final', 'verdict'].includes(s.type);
   if (s.key === shownKey && !live) return;
   const fresh = s.key !== shownKey;
   shownKey = s.key;
   main.className = `play ${s.type}`;
-  refresh(main, live ? [s, m.me, m.taken, m.count, m.min, m.gameId, m.slow, m.canStart] : s, () => [SCREENS[s.type](s, m), ['lobby', 'wait'].includes(s.type) && watchLink(m.code)].flat());
+  refresh(main, live ? [s, m.me, m.taken, m.count, m.min, m.gameId, m.slow, m.strikes, m.hostOnline, m.canStart] : s, () => [SCREENS[s.type](s, m), (['lobby', 'wait'].includes(s.type) && !m.solo) && watchLink(m.code)].flat());
   if (fresh) {
     scrollTo(0, 0);
     if (['write', 'choose', 'draw'].includes(s.type)) navigator.vibrate?.(60);
@@ -154,6 +163,23 @@ function answer(key, data, button) {
   if (!net.send({ t: 'in', key, ...data })) return toast('Se reface conexiunea. Mai încearcă o dată.');
   if (button) { button.disabled = true; button.dataset.busy = '1'; }
 }
+
+/** Trimite linkul camerei prin WhatsApp, Messenger etc.; dacă telefonul nu știe, îl copiază. */
+async function invite(code) {
+  const url = `${location.origin}/?cod=${code}`;
+  const text = 'Hai la bairam! Intră aici:';
+  try {
+    if (navigator.share) return await navigator.share({ title: 'Bairam la Bloc', text, url });
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    toast('Invitația e copiată. Trimite-o prietenilor.');
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(`Trimite-le codul: ${code}`);
+  }
+}
+
+const face = (p) => h('span.face', { style: { '--c': colorOf(p) }, html: avatarSvg(p.avatar, colorOf(p)) });
+/** X-urile strânse, din câte ai voie. */
+const marks = (n, limit) => h('span.marks', { 'aria-label': `${n} din ${limit} X` }, Array.from({ length: limit }, (_, i) => h(`i${i < n ? '.on' : ''}`, '✕')));
 
 /** Pentru cine joacă de la distanță și nu are televizorul în față. */
 const watchLink = (code) => h('p.host-link', 'Nu vezi ecranul mare?', h('a', { href: `/ecran?cod=${code}`, target: '_blank', rel: 'noopener' }, 'Deschide-l aici, în alt tab'));
@@ -169,7 +195,10 @@ const SCREENS = {
     if (m.me.audience) return message('Ești în public', 'Camera are deja 8 jucători. Poți vota de pe margine.');
     const vip = m.me.vip;
     const need = m.min - m.count;
+    const canInvite = (navigator.share || navigator.clipboard) && !['localhost', '127.0.0.1'].includes(location.hostname);
     return [
+      h('section.invite', h('p', 'Codul camerei'), h('b.sign', m.code), canInvite && h('button.go', { type: 'button', onclick: () => invite(m.code) }, 'Invită prieteni'),
+        h('p.hint', m.count === 1 ? 'Deocamdată ești doar tu în cameră.' : `Sunteți ${m.count} în cameră.`)),
       h('section', h('h2', 'Alege-ți vecinul'),
         h('div.avatars', AVATARS.map(([name], i) => h('button', {
           type: 'button', disabled: m.taken.includes(i), 'aria-pressed': String(m.me.avatar === i), 'aria-label': name, title: name,
@@ -180,16 +209,36 @@ const SCREENS = {
         h('div.games', { role: 'group', 'aria-label': 'Alege jocul' }, Object.entries(GAMES).map(([id, name]) => h('button', {
           type: 'button', 'data-game': id, 'aria-pressed': String(m.gameId === id), onclick: () => net.send({ t: 'cmd', c: 'game', v: id }),
         }, name))),
+        m.solo && h('div.limit', { role: 'group', 'aria-label': 'Câte X-uri până la evacuare' }, h('span', 'Ești evacuat la'), [1, 2, 3].map((n) => h('button', {
+          type: 'button', 'aria-pressed': String(m.strikes === n), onclick: () => net.send({ t: 'cmd', c: 'strikes', v: n }),
+        }, `${n} X`))),
         h('label.check', h('input', { type: 'checkbox', checked: m.slow, onchange: (e) => net.send({ t: 'cmd', c: 'slow', v: e.target.checked }) }), 'Mai mult timp de gândire'),
         h('button.go', { type: 'button', disabled: !m.canStart, onclick: () => net.send({ t: 'cmd', c: 'start' }) }, 'Pornește jocul'),
-        h('p.hint', m.canStart ? 'Pornește când au intrat toți.' : need > 0 ? `Mai trebuie ${plural(need, 'jucător', 'jucători')} pentru ${GAMES[m.gameId]}.` : 'Așteptăm să revină cine s-a deconectat.'))
+        h('p.hint', m.canStart ? 'Pornește când au intrat toți.' : need > 0 ? `Mai trebuie ${plural(need, 'jucător', 'jucători')} pentru ${GAMES[m.gameId]}.` : m.hostOnline ? 'Așteptăm să revină cine s-a deconectat.' : `${GAMES[m.gameId]} are nevoie de un ecran mare. Deschide linkul de mai jos pe un laptop sau televizor.`))
         : h('p.hint', 'Ești înăuntru! Administratorul pornește jocul când sunteți toți.'),
     ];
   },
 
   wait: (s) => message(s.title, s.text),
 
-  final: (s, m) => message(s.title, s.text, m.me.vip && h('div.stack',
+  rules: (s) => [h('h2', s.title), h('ol.steps', s.steps.map((text) => h('li', text)))],
+
+  question: (s) => [h('p.label', s.label), h('p.notice', s.text), h('p.hint', s.note)],
+
+  verdict(s, m) {
+    const fate = (r) => (r.out ? 'Evacuat!' : r.status === 'ok' ? '+1 punct' : r.status === 'double' ? 'Același răspuns' : r.status === 'none' ? 'Fără răspuns' : 'Răspuns greșit');
+    return [
+      h('p.label', s.where), h('p.notice.small', s.text),
+      s.tie && h('p.hint', 'Ați fi ieșit toți odată, așa că nu iese nimeni. Baraj!'),
+      h('ul.rows', s.rows.map((r) => h(`li.${r.status}${r.out ? '.gone' : ''}${r.id === m.me.id ? '.mine' : ''}`, face(r),
+        h('div', h('b', r.label || '—'), h('small', `${r.name}: ${fate(r)}`)), marks(r.strikes, s.limit),
+        r.canAccept && m.me.vip && h('button.link', { type: 'button', onclick: () => net.send({ t: 'cmd', c: 'accept', v: r.id }) }, r.accepted ? 'Nu accepta, e greșit' : 'Acceptă, e corect')))),
+      s.hints.length > 0 && h('p.hint', `Mai mergea și: ${s.hints.join(', ')}.`),
+      s.ai && h('p.hint.faint', 'Răspunsuri verificate și cu AI.'),
+    ];
+  },
+
+  final: (s, m) => message(s.title, s.text, s.ranking && h('ol.ranking', s.ranking.map((p) => h(`li${p.id === m.me.id ? '.mine' : ''}`, h('i.sign', String(p.place)), face(p), h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))), m.me.vip && h('div.stack',
     h('button.go', { onclick: () => net.send({ t: 'cmd', c: 'again' }) }, 'Încă o tură'),
     h('button.go.quiet', { onclick: () => net.send({ t: 'cmd', c: 'lobby' }) }, 'Alege alt joc'))),
 

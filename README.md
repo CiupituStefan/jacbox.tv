@@ -1,14 +1,37 @@
 # Bairam la Bloc
 
-Jocuri de petrecere în română, pe modelul „un ecran mare + telefoanele prietenilor”. Deschizi o cameră pe televizor sau laptop, prietenii intră de pe telefon cu un cod de 4 litere și gata. Nimeni nu instalează nimic.
+Jocuri de petrecere în română, pe modelul „un ecran mare + telefoanele prietenilor”. Deschizi o cameră, prietenii intră de pe telefon cu un link sau un cod de 4 litere și gata. Nimeni nu instalează nimic.
 
 | Joc | Jucători | Pe scurt |
 |---|---|---|
+| **Evacuarea** | 2–8 | Cultură generală: scrii un răspuns corect, dar altfel decât ceilalți. Merge și doar de pe telefoane. |
 | **Replica** | 3–8 | Doi jucători răspund la aceeași provocare, restul votează replica mai bună. |
 | **Gogoși** | 2–8 | Un fapt adevărat cu un cuvânt lipsă. Inventezi o minciună credibilă și cauți adevărul. |
 | **Mâzgăleala** | 3–8 | Desenezi ceva absurd pe telefon, ceilalți inventează titluri și îl caută pe cel adevărat. |
 
 Cine vine după ce camera e plină sau jocul a început intră în public și votează de pe margine.
+
+## Evacuarea: regulile
+
+- Toți primesc aceeași întrebare (sport, geografie, istorie, alimente, fructe, legume, oameni) și scriu răspunsul.
+- Corect și diferit de al celorlalți: un punct. Greșit, lipsă sau identic cu al altcuiva: un X și niciun punct.
+- „vf moldoveanu”, „Moldoveanu” și „moldveanu” sunt același răspuns, scris corect.
+- La 3 X ești evacuat. Administratorul poate alege 1, 2 sau 3 înainte de start.
+- Când iese cineva, se trece la nivelul următor: ușor, mediu, greu. Se trece și după 5 întrebări la același nivel.
+- Dacă majoritatea apasă **Skip**, se schimbă întrebarea și nu pierde nimeni nimic.
+- Dacă ar ieși toți odată, nu iese nimeni. După trei astfel de baraje la rând e egalitate.
+- Administratorul poate accepta un răspuns corect pe care jocul nu l-a recunoscut.
+
+Ca să joci fără televizor, apasă **Fă o cameră nouă** pe prima pagină, apoi **Invită prieteni**.
+
+### Verificarea cu AI (opțională)
+
+Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie Claude, tot ce nu recunoaște sigur e verificat de un model AI ieftin (Claude Haiku 5.5).
+
+1. Fă-ți cont pe [platform.claude.com](https://platform.claude.com), adaugă puțin credit și o limită de cheltuieli, apoi creează o cheie API.
+2. În Render, deschide serviciul, intră la **Environment** și adaugă `ANTHROPIC_API_KEY` cu cheia ta.
+
+Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Serverul face cel mult 3000 de verificări pe zi; schimbi limita cu `AI_MAX_PE_ZI`. Dacă AI-ul nu răspunde în câteva secunde, hotărăște lista.
 
 ## Pornire acasă (toți pe același Wi-Fi)
 
@@ -42,7 +65,7 @@ Apasă **Copiază invitația** pe ecranul mare și trimite linkul prietenilor. C
 
 - Primul intrat este **administratorul scării**: alege jocul și îl pornește de pe telefon.
 - Dacă se blochează telefonul sau se închide pagina, jucătorul revine la locul lui când o redeschide.
-- Dacă se închide ecranul mare, jocul intră pe pauză până revine.
+- Dacă se închide ecranul mare, jocul intră pe pauză până revine (Evacuarea continuă pe telefoane).
 - Întrebările jucate sunt ținute minte în browserul de pe ecranul mare, ca să nu se repete seara următoare.
 - Naratorul apare doar dacă browserul are o voce în română (Microsoft Edge are de obicei).
 
@@ -50,6 +73,7 @@ Apasă **Copiază invitația** pe ecranul mare și trimite linkul prietenilor. C
 
 Sunt liste simple de text în `server/content/`:
 
+- `evacuarea/`: întrebările pe domenii și niveluri; `|` desparte formele acceptate ale aceluiași răspuns
 - `replica.js`: provocările; `{nume}` devine numele unui jucător din cameră
 - `gogosi.js`: fapte, cu `____` unde e golul
 - `mazgaleala.js`: ce e de desenat

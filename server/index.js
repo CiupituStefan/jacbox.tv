@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { Room } from './room.js';
+import { createJudge } from './arbitru.js';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const TYPES = {
@@ -23,7 +24,7 @@ function lanAddress() {
   return (all.find((i) => i.address.startsWith('192.168.')) ?? all[0])?.address;
 }
 
-export function createApp({ speed = 1 } = {}) {
+export function createApp({ speed = 1, judge = createJudge() } = {}) {
   const rooms = new Map();
 
   const server = createServer(async (req, res) => {
@@ -52,12 +53,12 @@ export function createApp({ speed = 1 } = {}) {
 
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 160 * 1024 });
 
-  function newRoom(used) {
+  function newRoom(used, gameId) {
     if (rooms.size >= MAX_ROOMS) return null;
     let code;
     do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
     const list = Array.isArray(used) ? used.filter((x) => typeof x === 'string' && x.length < 12).slice(0, 2000) : [];
-    const room = new Room(code, { speed, used: list });
+    const room = new Room(code, { speed, used: list, judge, gameId });
     rooms.set(code, room);
     return room;
   }
@@ -82,6 +83,18 @@ export function createApp({ speed = 1 } = {}) {
       conn.send({ t: 'room', code: room.code, token: room.hostToken, origin: lan ? `http://${lan}${port ? `:${port}` : ''}` : null });
       conn.room = room;
       room.addScreen(conn, true);
+      return;
+    }
+    if (msg.t === 'create') { // cameră făcută de pe telefon, fără ecran mare
+      const room = newRoom(msg.used, 'evacuarea');
+      if (!room) return fail('Sunt prea multe camere deschise acum. Încearcă mai târziu.');
+      conn.room = room;
+      const problem = room.join(conn, msg.name);
+      if (problem) {
+        conn.room = null;
+        rooms.delete(room.code);
+        fail(problem);
+      }
       return;
     }
     const room = find(msg.code);
@@ -147,6 +160,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { server } = createApp();
   server.listen(port, () => {
     const lan = lanAddress();
+    console.log(process.env.ANTHROPIC_API_KEY ? '\n  Arbitrul AI e pornit.' : '\n  Arbitrul AI e oprit (lipsește ANTHROPIC_API_KEY); răspunsurile se verifică după liste.');
     console.log(`\n  Bairam la Bloc a pornit.\n\n  Ecranul mare:  http://localhost:${port}/ecran`);
     if (lan) console.log(`  Telefoane:     http://${lan}:${port}  (același Wi-Fi)\n`);
   });

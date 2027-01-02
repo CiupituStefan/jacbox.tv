@@ -2,8 +2,9 @@ import { clean, normalize, shortId, token } from './util.js';
 import { Replica } from './games/replica.js';
 import { Gogosi } from './games/gogosi.js';
 import { Mazgaleala } from './games/mazgaleala.js';
+import { Evacuarea } from './games/evacuarea.js';
 
-const GAMES = Object.fromEntries([Replica, Gogosi, Mazgaleala].map((G) => [G.id, G]));
+const GAMES = Object.fromEntries([Evacuarea, Replica, Gogosi, Mazgaleala].map((G) => [G.id, G]));
 const MAX_PLAYERS = 8;
 const MAX_AUDIENCE = 50;
 const COLORS = 8;
@@ -11,14 +12,16 @@ const AVATARS = 10;
 const GRACE = 10_000; // cât așteptăm un telefon care a pierdut conexiunea
 
 export class Room {
-  constructor(code, { speed = 1, used = [] } = {}) {
+  constructor(code, { speed = 1, used = [], judge = null, gameId = 'replica' } = {}) {
     this.code = code;
     this.speed = speed;
+    this.judge = judge; // arbitrul AI, dacă serverul are cheie
     this.hostToken = token();
     this.screens = new Set(); // ecranul gazdei și eventuale ecrane doar pentru privit
     this.members = [];
     this.used = new Set(used);
-    this.gameId = 'replica';
+    this.gameId = gameId;
+    this.strikes = 3; // câte X-uri până la evacuare
     this.slow = false;
     this.userPaused = false;
     this.game = null;
@@ -59,7 +62,9 @@ export class Room {
     return t ? Math.max(0, t.handle ? t.ends - Date.now() : t.left) : null;
   }
 
-  get hostOnline() { return [...this.screens].some((s) => s.isHost); }
+  get solo() { return Boolean(GAMES[this.gameId].solo); }
+  /** E cineva care vede jocul? Unele jocuri merg și doar de pe telefoane, restul cer un ecran mare. */
+  get hostOnline() { return this.solo ? !this.empty : this.screens.size > 0; }
   get paused() { return Boolean(this.game) && this.game.phase !== 'final' && (this.userPaused || !this.hostOnline); }
   syncPause() {
     if (this.paused) this.hold();
@@ -111,11 +116,12 @@ export class Room {
     member.conn = conn;
     conn.member = member;
     conn.send({ t: 'joined', code: this.code, token: member.token });
+    this.syncPause();
     this.push();
   }
 
   drop(conn) {
-    if (this.screens.delete(conn)) this.syncPause();
+    this.screens.delete(conn);
     const m = conn.member;
     if (m && m.conn === conn) {
       m.conn = null;
@@ -126,7 +132,8 @@ export class Room {
         else this.game.check();
       }, (this.game ? GRACE : GRACE * 6) / this.speed).unref();
     }
-    if (!this.screens.size && !this.members.some((x) => x.conn)) this.idleSince = Date.now();
+    if (this.empty) this.idleSince = Date.now();
+    this.syncPause();
     this.push();
   }
 
@@ -167,11 +174,22 @@ export class Room {
       if (m && !m.audience && !this.game && Number.isInteger(msg.v) && msg.v >= 0 && msg.v < AVATARS && !taken) m.avatar = msg.v;
       return this.push();
     }
+    if (msg.c === 'vote') {
+      if (m && !this.paused) this.game?.vote?.(m);
+      return this.push();
+    }
     if (!conn.isHost && !(m && m === this.vip)) return;
+    const owned = [...this.screens].some((s) => s.isHost);
     const over = this.game?.phase === 'final';
     switch (msg.c) {
       case 'game':
         if (!this.game && Object.hasOwn(GAMES, msg.v)) this.gameId = msg.v;
+        break;
+      case 'strikes':
+        if (!this.game && [1, 2, 3].includes(msg.v)) this.strikes = msg.v;
+        break;
+      case 'accept':
+        if (!this.paused) this.game?.accept?.(msg.v);
         break;
       case 'slow':
         this.slow = Boolean(msg.v);
@@ -183,7 +201,7 @@ export class Room {
         if (over) { this.toLobby(); this.start(); }
         break;
       case 'lobby':
-        if (this.game && (over || conn.isHost)) this.toLobby();
+        if (this.game && (over || conn.isHost || !owned)) this.toLobby();
         break;
       case 'skip':
         if (!this.paused) this.game?.skip();
@@ -204,7 +222,7 @@ export class Room {
     const Kind = GAMES[this.gameId];
     this.members = this.members.filter((m) => m.conn);
     this.fillSeats();
-    if (this.members.filter((m) => !m.audience).length < Kind.min) return;
+    if (!this.hostOnline || this.members.filter((m) => !m.audience).length < Kind.min) return;
     this.userPaused = false;
     this.game = new Kind(this);
     this.game.intro();
@@ -233,9 +251,9 @@ export class Room {
     const seated = this.members.filter((m) => !m.audience);
     const min = GAMES[this.gameId].min;
     const shared = {
-      t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow,
+      t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow, strikes: this.strikes, solo: this.solo,
       phase: g ? g.phase : 'lobby', left: this.timeLeft, timed: Boolean(g?.input && !g.closing),
-      paused: this.paused, hostOnline: this.hostOnline, canStart: !g && seated.filter((m) => m.conn).length >= min,
+      paused: this.paused, hostOnline: this.hostOnline, canStart: !g && this.hostOnline && seated.filter((m) => m.conn).length >= min,
     };
     if (this.screens.size) {
       const view = {
@@ -251,6 +269,9 @@ export class Room {
         ...shared,
         me: { id: m.id, name: m.name, avatar: m.avatar, color: m.color, score: m.score, audience: m.audience, vip: m === vip },
         canSkip: Boolean(g?.canSkip) && m === vip,
+        canClose: Boolean(g) && m === vip && this.solo && ![...this.screens].some((s) => s.isHost),
+        actions: g?.actions?.(m) ?? [],
+        used: m === vip && this.solo && g?.phase === 'verdict' ? [...this.used] : undefined,
         taken: g ? [] : seated.filter((x) => x !== m).map((x) => x.avatar),
         count: seated.length,
         screen: g ? g.playerView(m) : { type: 'lobby', key: 'lobby' },

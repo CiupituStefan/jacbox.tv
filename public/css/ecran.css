@@ -202,3 +202,37 @@ h2 { font-size: 3rem; text-wrap: balance; }
 .gallery .pickers .tag { font-size: 1.6rem; }
 .gallery .pickers .tag .face { width: 3.2rem; height: 3.2rem; }
 .gallery .flip { font-size: 2rem; gap: .6rem 1.4rem; }
+
+/* patru jocuri în hol */
+.pick { grid-template-columns: 1fr 1fr; gap: 1rem; }
+.card { min-height: 0; padding: 1rem 1.3rem; gap: .35rem; }
+.card span { font-size: 1.4rem; line-height: 1.25; }
+.card small { font-size: 1.3rem; }
+.panel { gap: 1.5rem; }
+
+/* Evacuarea */
+.huge { font-size: 13rem; }
+.marks { display: inline-flex; gap: .3rem; font-size: 1.7rem; font-weight: 900; }
+.marks i { font-style: normal; opacity: .25; }
+.marks i.on { opacity: 1; color: #ff8b80; }
+.cards { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem 1.6rem; align-content: center; }
+.verd { position: relative; background: var(--white); color: var(--ink); border-radius: 1.3rem; padding: .9rem 1.6rem .9rem .9rem; display: flex; align-items: center; gap: 1.4rem; animation: pop .35s; min-height: 7rem; }
+.verd > div { flex: 1; min-width: 0; }
+.verd b { display: block; font-size: var(--b); line-height: 1.1; overflow-wrap: anywhere; }
+.verd div span { font-size: 1.6rem; font-weight: 600; }
+.verd.ok { background: var(--light); }
+.verd.gone { background: var(--ink); color: var(--white); }
+.verd.wrong b { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: .1em; }
+.verd:not(.gone) .marks i.on { color: var(--red); }
+.accept { background: var(--ink); color: var(--white); border-radius: .8rem; font-size: 1.4rem; font-weight: 700; padding: .7rem 1.1rem; }
+.gone .accept { background: var(--white); color: var(--ink); }
+.foot { font-size: 1.8rem; font-weight: 600; }
+.cards:has(> :nth-child(7)) { gap: .8rem 1.6rem; }
+.cards:has(> :nth-child(7)) .verd { min-height: 6.2rem; padding: .5rem 1.4rem .5rem .6rem; }
+.cards:has(> :nth-child(7)) .verd b { font-size: min(2.2rem, var(--b)); }
+.panel { gap: 1.2rem; padding-bottom: 3.4rem; }
+.intercom { padding: 1.5rem 2rem; gap: .8rem 2rem; }
+.howto { font-size: 1.7rem; gap: .15rem; }
+.lcd { font-size: 5.6rem; padding: .5rem 0 .5rem .1em; }
+.launch .button { white-space: nowrap; }
+.status { font-size: 1.55rem; }

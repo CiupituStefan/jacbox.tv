@@ -38,7 +38,7 @@ export function normalize(text) {
   return s;
 }
 
-function distance(a, b) {
+export function distance(a, b) {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const row = [i];
