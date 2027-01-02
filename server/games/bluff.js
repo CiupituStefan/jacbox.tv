@@ -39,7 +39,7 @@ export class Bluff extends Game {
     }
     this.options = shuffle(options);
     this.picksBy = new Map();
-    this.go('pick', 30, this.startReveal, { input: true });
+    this.go('pick', this.scaled(30), this.startReveal, { input: true });
   }
 
   startReveal() {

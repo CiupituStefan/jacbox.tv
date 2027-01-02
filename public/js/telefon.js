@@ -28,6 +28,7 @@ let lastSecond = null;
 let art = null; // desenul rundei, primit o singură dată
 let traced = null; // desenul care s-a trasat deja o dată
 let points = 0;
+let sliding = false; // degetul e pe cursorul de timp
 const float = floaters(8);
 
 // Când camera are ecran mare, sunetul vine de acolo; altfel cântă telefonul. Butonul din antet are ultimul cuvânt.
@@ -197,11 +198,11 @@ function render(m) {
   main.inert = Boolean(m.paused);
   // Ecranele cu răspunsuri nu se redesenează cât timp scrii la ele.
   const live = ['lobby', 'final', 'verdict'].includes(s.type);
-  if (s.key === shownKey && !live) return;
+  if (s.key === shownKey && (!live || sliding)) return;
   const fresh = s.key !== shownKey;
   shownKey = s.key;
   main.className = `play ${s.type}${fresh || main.classList.contains('enter') ? ' enter' : ''}`;
-  refresh(main, live ? [s, m.me, m.taken, m.people, m.ai, m.min, m.gameId, m.slow, m.strikes, m.canStart] : s, () => [SCREENS[s.type](s, m)].flat());
+  refresh(main, live ? [s, m.me, m.taken, m.people, m.ai, m.min, m.gameId, !m.me.vip && m.time, m.strikes, m.canStart] : s, () => [SCREENS[s.type](s, m)].flat());
   if (fresh) {
     clearTimeout(enterTimer);
     enterTimer = setTimeout(() => main.classList.remove('enter'), 4500);
@@ -301,6 +302,25 @@ function theme(s, small) {
 }
 const ranks = (ranking, m) => h('ol.ranking', ranking.map((p, i) => h(`li${p.id === m.me.id ? '.mine' : ''}`, { style: wait(700 + i * 150) }, h('i.sign', String(p.place)), face(p), h('b', p.name), p.gain > 0 && m.phase === 'scores' && h('em', `+${p.gain}`), h('strong', m.phase === 'scores' ? String(p.score) : plural(p.score, 'punct', 'puncte')))));
 
+/** Cursorul pentru timpul de răspuns. Cât timp tragi de el, holul nu se redesenează, chiar dacă intră cineva. */
+function timeBar({ gameId, time }) {
+  const { name, time: label } = GAMES[gameId];
+  const show = h('output');
+  const range = h('input', { type: 'range', min: time.min, max: time.max, step: 5, 'aria-label': `${label}, ${name}`, oninput: () => put(Number(range.value)), onpointerdown: () => { sliding = true; }, onchange: () => save() });
+  const put = (v) => {
+    range.value = v;
+    show.textContent = `${range.value} s`;
+    range.setAttribute('aria-valuetext', `${range.value} de secunde`);
+  };
+  const save = () => { play('pop'); latest.time.now = Number(range.value); net.send({ t: 'cmd', c: 'time', v: latest.time.now }); };
+  const step = (sign, by, text) => h('button.step', { type: 'button', 'aria-label': text, onclick: () => { put(Number(range.value) + by); save(); } }, sign);
+  const release = () => { if (sliding) { sliding = false; render(latest); } };
+  for (const end of ['pointerup', 'pointercancel']) range.addEventListener(end, () => setTimeout(release)); // după `change`
+  put(time.now);
+  return h('div.time', h('span', label), h('div.volume', step('−', -5, 'Mai puțin timp'), range, step('+', 5, 'Mai mult timp'), show),
+    ['evacuarea', 'gogosi'].includes(gameId) && h('p.hint', 'Cu 10–20 de secunde, nu mai are nimeni timp să caute pe net.'));
+}
+
 const SCREENS = {
   lobby(s, m) {
     if (m.me.audience) return message('Ești în public', 'Camera are deja 8 jucători. Poți vota de pe margine.');
@@ -326,11 +346,11 @@ const SCREENS = {
         m.gameId === 'evacuarea' && h('div.limit', { role: 'group', 'aria-label': 'Câte X-uri până la evacuare' }, h('span', 'Ești evacuat la'), [1, 2, 3].map((n) => h('button', {
           type: 'button', 'aria-pressed': String(m.strikes === n), onclick: () => net.send({ t: 'cmd', c: 'strikes', v: n }),
         }, `${n} X`))),
-        h('label.check', h('input', { type: 'checkbox', checked: m.slow, onchange: (e) => net.send({ t: 'cmd', c: 'slow', v: e.target.checked }) }), 'Mai mult timp de gândire'),
+        timeBar(m),
         h('button.go', { type: 'button', disabled: !m.canStart, onclick: () => net.send({ t: 'cmd', c: 'start' }) }, 'Pornește jocul'),
         m.gameId === 'evacuarea' && !m.ai && h('p.hint.faint', 'Răspunsurile se verifică doar după listele jocului. ', h('a', { href: '/ai', target: '_blank', rel: 'noopener' }, 'De ce nu merge AI-ul?')),
         h('p.hint', m.canStart ? 'Pornește când au intrat toți.' : need > 0 ? `Mai trebuie ${plural(need, 'jucător', 'jucători')} pentru ${GAMES[m.gameId].name}.` : 'Așteptăm să revină cine s-a deconectat.'))
-        : h('p.hint', 'Ești înăuntru! Administratorul pornește jocul când sunteți toți.'),
+        : h('p.hint', `Ești înăuntru! Administratorul pornește jocul când sunteți toți. ${GAMES[m.gameId].name}: ${GAMES[m.gameId].time.toLowerCase()} ${m.time.now} s.`),
       vip && !m.tv && screenLink(m.code),
     ];
   },

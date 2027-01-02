@@ -370,6 +370,38 @@ for (const [game, count, types] of [
   });
 }
 
+test('administratorul alege timpul de răspuns, separat pentru fiecare joc', async (t) => {
+  const { players: [ana, dan] } = await setup(t, 2, 1);
+  const time = (m) => m.time.now;
+  ana.cmd('game', 'evacuarea');
+  assert.equal(time(await ana.next((m) => m.gameId === 'evacuarea')), 40);
+  dan.cmd('time', 90); // nu e administrator
+  for (const bad of [3, 500, 12.5, '15', null]) ana.cmd('time', bad);
+  ana.cmd('time', 15);
+  assert.equal(time(await dan.next((m) => m.time?.now !== 40)), 15);
+  ana.cmd('game', 'gogosi');
+  assert.equal(time(await ana.next((m) => m.gameId === 'gogosi')), 60);
+  ana.cmd('time', 20);
+  ana.cmd('start');
+  await ana.next((m) => m.phase === 'intro');
+  ana.cmd('skip');
+  const near = (m, s) => assert.ok(m.left <= s * 1000 && m.left > s * 1000 - 1500, `${m.phase}: ${m.left}`);
+  near(await ana.next((m) => m.phase === 'topic'), 15); // alegerile nu scad sub 15 secunde
+  ana.send({ t: 'in', key: ana.state.screen.key, picks: [0] });
+  near(await ana.next((m) => m.phase === 'lie'), 20);
+});
+
+test('evacuarea ține exact timpul ales', async (t) => {
+  const { host, players: [ana] } = await setup(t, 2, 1);
+  ana.cmd('game', 'evacuarea');
+  ana.cmd('time', 10);
+  ana.cmd('start');
+  await host.next((m) => m.phase === 'intro');
+  ana.cmd('skip');
+  const { left } = await host.next((m) => m.phase === 'answer');
+  assert.ok(left <= 10000 && left > 8500, String(left));
+});
+
 test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne lista', async (t) => {
   const asked = [];
   const reply = (status, data) => new Response(JSON.stringify(data), { status });

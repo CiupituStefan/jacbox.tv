@@ -11,6 +11,7 @@ export class Gogosi extends Bluff {
   static id = 'gogosi';
   static title = 'Gogoși';
   static min = 2;
+  static time = { usual: 60, min: 10, max: 120 };
 
   get steps() {
     return [
@@ -40,7 +41,7 @@ export class Gogosi extends Bluff {
     this.topics = this.choose(FACTS.filter((f) => !this.shown.has(f)), 4, (f) => f.text); // doar subiectul ales se consideră jucat
     for (const f of this.topics) this.shown.add(f);
     this.topic = null;
-    this.go('topic', 20, () => this.ask(this.topic ?? this.topics[0]), { input: true });
+    this.go('topic', this.scaled(20), () => this.ask(this.topic ?? this.topics[0]), { input: true });
   }
 
   ask(fact) {
@@ -48,7 +49,7 @@ export class Gogosi extends Bluff {
     this.bluff({
       text: fact.text, truth: fact.truth, answers: [fact.truth, ...(fact.also ?? [])], fillers: fact.lies, mult: this.mult,
       suggest: true, lieLabel: 'Umple golul cu o gogoașă', liePlaceholder: 'Minciuna ta', pickLabel: 'Care e adevărul?',
-    }, this.nextQuestion, 60);
+    }, this.nextQuestion, this.room.time);
   }
 
   pending() {

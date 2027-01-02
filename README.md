@@ -72,6 +72,7 @@ Trimite invitația prietenilor și jucați fiecare de pe telefonul lui: întreb�
 ## Bine de știut
 
 - Primul intrat este **administratorul scării**: alege jocul și îl pornește de pe telefon.
+- Tot el alege din cursor timpul de răspuns, separat pentru fiecare joc. Cu 10–20 de secunde, nu mai apucă nimeni să caute pe net.
 - Dacă se blochează telefonul sau se închide pagina, jucătorul revine la locul lui când o redeschide.
 - Dacă se închide ecranul mare, jocul continuă pe telefoane.
 - Întrebările jucate sunt ținute minte în browserul fiecărui telefon și al ecranului mare, ca să nu se repete seara următoare.

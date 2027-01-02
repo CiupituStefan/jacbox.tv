@@ -20,6 +20,7 @@ export class Evacuarea extends Game {
   static id = 'evacuarea';
   static title = 'Evacuarea';
   static min = 2;
+  static time = { usual: 40, min: 5, max: 90 };
 
   constructor(room) {
     super(room);
@@ -84,7 +85,9 @@ export class Evacuarea extends Game {
     this.rulings = new Map();
     this.byAi = false;
     this.onLevel++;
-    this.go('answer', this.level === 3 ? Math.max(20, 40 - 5 * (this.onLevel - 1)) : 40, this.judge, { input: true });
+    const { time } = this.room;
+    const hurry = this.level === 3 ? 5 * (this.onLevel - 1) : 0; // la greu, timpul tot scade, dar nu sub 20 de secunde
+    this.go('answer', Math.max(Math.min(time, 20), time - hurry), this.judge, { input: true });
   }
 
   pending() { return this.seated.filter((p) => !this.answers.has(p)); }

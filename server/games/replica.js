@@ -10,6 +10,7 @@ export class Replica extends Game {
   static id = 'replica';
   static title = 'Replica';
   static min = 3;
+  static time = { usual: 95, min: 20, max: 170 };
 
   get steps() {
     return [
@@ -37,7 +38,7 @@ export class Replica extends Game {
       d.id = `${round}-${i}`;
       d.entries = d.authors.map((author) => ({ author, text: null, safety: false, votes: [], points: 0 }));
     });
-    this.go('write', round === 3 ? 60 : 95, this.collect, { input: true });
+    this.go('write', round === 3 ? this.scaled(60) : this.room.time, this.collect, { input: true });
   }
 
   /** {nume} devine un jucător din cameră, de preferat unul care nu răspunde la întrebare. */
@@ -71,7 +72,7 @@ export class Replica extends Game {
     duel.jinx = this.round < 3 && duel.entries.length === 2
       && normalize(duel.entries[0].text) === normalize(duel.entries[1].text);
     if (duel.entries.length === 1 || duel.jinx) return this.tally();
-    this.go('vote', this.round === 3 ? 35 : 20, this.tally, { input: true });
+    this.go('vote', this.scaled(this.round === 3 ? 35 : 20), this.tally, { input: true });
   }
 
   /** Câte voturi are de dat fiecare: unul la dueluri, până la trei în finală. */

@@ -52,8 +52,9 @@ footer { display: grid; gap: .6rem; }
 .games button::after { content: ''; width: 1.3rem; height: 1.3rem; border-radius: 50%; border: .2rem solid currentColor; }
 .games button[aria-pressed='true'] { outline: .2rem solid var(--ink); outline-offset: .12rem; }
 .games button[aria-pressed='true']::after { background: currentColor; box-shadow: inset 0 0 0 .2rem var(--game); }
-.check { display: flex; gap: .7rem; align-items: center; min-height: 2.75rem; font-weight: 600; }
-.check input { width: 1.5rem; height: 1.5rem; accent-color: var(--ink); }
+.time { display: grid; gap: .3rem; }
+.time > span { font-weight: 600; }
+.time .step { background: var(--ink); color: var(--light); }
 .admin .go:disabled { background: var(--facade-dark); color: var(--ink); }
 .home .host-link a, .lobby .host-link a { color: var(--light); }
 .hint { line-height: 1.4; }

@@ -31,6 +31,7 @@ export class Mazgaleala extends Bluff {
   static id = 'mazgaleala';
   static title = 'Mâzgăleala';
   static min = 3;
+  static time = { usual: 100, min: 20, max: 180 };
   static secret = true; // din istoricul întrebărilor s-ar putea ghici titlul unui desen
 
   get steps() {
@@ -52,7 +53,7 @@ export class Mazgaleala extends Bluff {
     this.round++;
     const prompts = this.draw(DRAWINGS, this.players.length);
     this.sheets = new Map(this.players.map((artist, i) => [artist.id, { artist, truth: prompts[i], drawing: null }]));
-    this.go('draw', 100, this.collectDrawings, { input: true });
+    this.go('draw', this.room.time, this.collectDrawings, { input: true });
   }
 
   collectDrawings() {
@@ -68,7 +69,7 @@ export class Mazgaleala extends Bluff {
       ...sheet, id: ++sheets, answers: [sheet.truth], mult: 1,
       fillers: shuffle(DRAWINGS.filter((d) => d !== sheet.truth)).slice(0, 8),
       lieLabel: 'Ce titlu i-ai pune desenului?', liePlaceholder: 'Un titlu credibil', pickLabel: 'Care e titlul adevărat?',
-    }, this.nextSheet, 45);
+    }, this.nextSheet, this.scaled(45));
   }
 
   pending() {

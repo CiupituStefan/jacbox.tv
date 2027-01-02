@@ -26,7 +26,7 @@ export class Room {
     this.played = []; // doar ce s-a jucat în camera asta; fiecare telefon și ecran și le notează
     this.gameId = gameId;
     this.strikes = 3; // câte X-uri până la evacuare
-    this.slow = false;
+    this.times = {}; // secundele de răspuns alese pentru fiecare joc
     this.userPaused = false;
     this.game = null;
     this.timer = null; // { ends, left, fn, handle }
@@ -85,6 +85,8 @@ export class Room {
     return t ? Math.max(0, t.handle ? t.ends - Date.now() : t.left) : null;
   }
 
+  /** Câte secunde are fiecare să răspundă, cât a ales administratorul. */
+  get time() { return this.times[this.gameId] ?? GAMES[this.gameId].time.usual; }
   /** Toate jocurile merg și doar de pe telefoane, așa că pauză se face singură numai dacă nu mai e nimeni. */
   get paused() { return Boolean(this.game) && this.game.phase !== 'final' && (this.userPaused || this.empty); }
   syncPause() {
@@ -218,9 +220,11 @@ export class Room {
       case 'accept':
         if (!this.paused) this.game?.accept?.(msg.v);
         break;
-      case 'slow':
-        this.slow = Boolean(msg.v);
+      case 'time': {
+        const { min, max } = GAMES[this.gameId].time;
+        if (Number.isInteger(msg.v) && msg.v >= min && msg.v <= max) this.times[this.gameId] = msg.v;
         break;
+      }
       case 'start':
         if (!this.game) this.start();
         break;
@@ -283,7 +287,7 @@ export class Room {
     const late = new Set(g?.input ? g.pending() : []);
     const shared = {
       turn: g?.input ? g.asked.map((m) => ({ ...look(m), done: !late.has(m) })) : null, // cine a trimis și cine nu
-      t: 'state', code: this.code, gameId: this.gameId, min, slow: this.slow, strikes: this.strikes,
+      t: 'state', code: this.code, gameId: this.gameId, min, time: { ...GAMES[this.gameId].time, now: this.time }, strikes: this.strikes,
       phase: g ? g.phase : 'lobby', duel: Boolean(g?.rival), tv: this.screens.size > 0, ai: Boolean(this.judge), left: this.timeLeft, timed: Boolean(g?.input && !g.closing),
       paused: this.paused, canStart: !g && seated.filter((m) => m.conn).length >= min,
     };

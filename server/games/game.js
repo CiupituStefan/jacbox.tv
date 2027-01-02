@@ -10,7 +10,8 @@ export const look = ({ id, name, avatar, color }) => ({ id, name, avatar, color 
  *
  * Fiecare joc definește hostView() și playerView(player). Cheia din playerView identifică
  * ecranul curent: un răspuns trimis pentru alt ecran e ignorat. Telefoanele arată tot ce trebuie
- * ca să se poată juca; ecranul mare (hostView) e doar în plus. `steps` sunt regulile de la început.
+ * ca să se poată juca; ecranul mare (hostView) e doar în plus. `steps` sunt regulile de la început,
+ * iar `time` arată între ce limite se poate alege timpul de răspuns, în secunde.
  */
 export class Game {
   constructor(room) {
@@ -31,10 +32,13 @@ export class Game {
     this.closing = false;
     this.drafts.clear();
     this.asked = input ? this.pending().filter((p) => !p.audience) : []; // cei de la care așteptăm răspuns
-    this.room.arm(seconds * 1000 * (input && this.room.slow ? 1.75 : 1), () => this.advance());
+    this.room.arm(seconds * 1000, () => this.advance());
     this.room.push();
     if (input) this.check();
   }
+
+  /** Votul și alegerile urmează timpul ales de administrator, dar rămân destul de lungi cât să citești variantele. */
+  scaled(seconds) { return Math.max(Math.min(seconds, 15), (seconds * this.room.time) / this.constructor.time.usual); }
 
   advance() {
     const next = this.next;
