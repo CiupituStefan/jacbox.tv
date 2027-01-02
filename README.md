@@ -27,15 +27,17 @@ Ca să joci fără televizor, apasă **Fă o cameră nouă** pe prima pagină, a
 
 ### Verificarea cu AI (opțională, gratuită)
 
-Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie gratuită de la Groq, răspunsurile care nu sunt în liste sunt verificate de un model AI.
+Jocul are liste mari de răspunsuri și recunoaște greșelile de scriere. Dacă îi dai o cheie gratuită, răspunsurile care nu sunt în liste sunt verificate de un model AI.
 
-1. Intră pe [console.groq.com](https://console.groq.com), fă-ți cont și rămâi pe planul gratuit (Free).
-2. La **API Keys** creează o cheie și copiaz-o.
-3. În Render, deschide serviciul, intră la **Environment** și adaugă `GROQ_API_KEY` cu cheia ta.
+1. Intră pe [openrouter.ai/keys](https://openrouter.ai/keys) cu contul de Google sau GitHub. Nu îți trebuie card.
+2. Apasă **Create Key**, dă-i un nume și copiază cheia. Începe cu `sk-or-`.
+3. În Render, deschide serviciul, intră la **Environment**, adaugă `OPENROUTER_API_KEY` cu cheia ta și apasă **Save, rebuild, and deploy**.
+
+Merge și o cheie de la [Groq](https://console.groq.com/keys) (începe cu `gsk_`), pusă la fel.
 
 Ca să vezi dacă merge, deschide adresa jocului cu `/ai` la sfârșit: pagina îți spune dacă AI-ul răspunde și, dacă nu, ce e de făcut.
 
-Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Planul gratuit are o limită de verificări pe zi. Când se termină sau când AI-ul nu răspunde în câteva secunde, hotărăsc listele.
+Nu pune cheia în cod: depozitul e public. Spre AI pleacă doar întrebarea și răspunsurile scrise, fără nume. Planul gratuit are o limită de verificări pe zi (la OpenRouter, 50), așa că serverul ține minte ce a verificat deja. Când se termină sau când AI-ul nu răspunde în câteva secunde, hotărăsc listele.
 
 ## Pornire acasă (toți pe același Wi-Fi)
 

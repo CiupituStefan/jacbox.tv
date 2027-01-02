@@ -24,12 +24,16 @@ function lanAddress() {
   return (all.find((i) => i.address.startsWith('192.168.')) ?? all[0])?.address;
 }
 
-const statusPage = ({ ok, title, text }) => `<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/css/baza.css"><link rel="stylesheet" href="/css/telefon.css"><body><div id="app"><div class="wait"><h2>${ok ? '✅' : '❌'} ${title}</h2><p>${text}</p><a class="link" href="/" style="color:inherit">Înapoi la joc</a></div></div></html>`;
+const escape = (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt()};`);
+const statusPage = ({ ok, title, text }) => `<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/css/baza.css"><link rel="stylesheet" href="/css/telefon.css"><body><div id="app"><div class="wait"><h2>${ok ? '✅' : '❌'} ${title}</h2><p>${escape(text)}</p><a class="link" href="/" style="color:inherit">Înapoi la joc</a></div></div></html>`;
 
 export function createApp({ speed = 1, judge = createJudge() } = {}) {
-  let status = null; // pagina /ai face o verificare adevărată, dar cel mult una pe minut
+  let status = null; // pagina /ai face o verificare adevărată: cel mult una pe minut, iar dacă merge, una la un sfert de oră
   const aiStatus = () => {
-    if (!status || Date.now() - status.at > 60_000) status = { at: Date.now(), result: explain(judge) };
+    if (!status || Date.now() > status.until) {
+      const now = (status = { until: Date.now() + 60_000, result: explain(judge) });
+      now.result.then(({ ok }) => { if (ok) now.until += 14 * 60_000; });
+    }
     return status.result;
   };
   const rooms = new Map();
@@ -168,7 +172,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { server } = createApp();
   server.listen(port, () => {
     const lan = lanAddress();
-    console.log(findKey() ? '\n  Arbitrul AI e pornit.' : '\n  Arbitrul AI e oprit (lipsește GROQ_API_KEY); răspunsurile se verifică după liste.');
+    console.log(findKey() ? '\n  Arbitrul AI e pornit.' : '\n  Arbitrul AI e oprit (lipsește cheia, vezi README); răspunsurile se verifică după liste.');
     console.log(`\n  Bairam la Bloc a pornit.\n\n  Ecranul mare:  http://localhost:${port}/ecran`);
     if (lan) console.log(`  Telefoane:     http://${lan}:${port}  (același Wi-Fi)\n`);
   });

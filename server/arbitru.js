@@ -1,9 +1,23 @@
 import { clean } from './util.js';
 
-// Groq are plan gratuit, cu limită de cereri pe fiecare model. Când se termină una, trecem la următorul.
-const URL = 'https://api.groq.com/openai/v1/chat/completions';
-const MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
-const TIMEOUT = 7_000;
+// Servicii cu plan gratuit, recunoscute după începutul cheii. Încercările se fac pe rând: dacă una nu merge, urmează alta.
+const SERVICES = [
+  {
+    name: 'Groq', prefix: 'gsk_', keys: 'console.groq.com/keys', timeout: 7_000,
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    attempts: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b']
+      .map((model) => ({ model, reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 2000 })),
+  },
+  {
+    // OpenRouter trece singur la modelul următor și numără o singură cerere. Toate trei sunt gratuite;
+    // ultimul alege orice model gratuit disponibil, fiindcă lista lor se tot schimbă.
+    name: 'OpenRouter', prefix: 'sk-or-', keys: 'openrouter.ai/keys', timeout: 13_000,
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    attempts: [{ models: ['z-ai/glm-5.3:free', 'prime-intellect/intellect-4:free', 'openrouter/free'], reasoning: { effort: 'low', exclude: true }, max_tokens: 3000 }],
+  },
+];
+const serviceOf = (key) => SERVICES.find((x) => key.startsWith(x.prefix)) ?? SERVICES[0];
+const MEMORY = 3000; // câte verdicte ține minte serverul, ca să nu consume limita zilnică pe aceleași răspunsuri
 
 const RULES = `Ești arbitrul unui joc românesc de cultură generală. Primești o întrebare și răspunsurile scrise de jucători pe telefon.
 
@@ -27,11 +41,16 @@ const SCHEMA = {
   },
 };
 
-/** Cheia Groq, chiar dacă în Render i s-a dat alt nume sau a fost lipită cu ghilimele: toate încep cu „gsk_”. */
+/** Cheia, chiar dacă în Render i s-a dat alt nume sau a fost lipită cu ghilimele: o recunoaștem după început. */
 export function findKey(env = process.env) {
-  const tidy = (v) => (v ?? '').replace(/["'\s]/g, '').replace(/^.*?(?=gsk_)/, '');
-  const values = Object.values(env).map(tidy);
-  return tidy(env.GROQ_API_KEY) || values.find((v) => /^gsk_\w{20,}$/.test(v)) || undefined;
+  const values = Object.values(env).map((v) => (v ?? '').replace(/["'\s]/g, ''));
+  for (const { prefix } of SERVICES) {
+    for (const v of values) {
+      const found = v.match(new RegExp(`(?:^|=)(${prefix}[\\w-]{20,})$`));
+      if (found) return found[1];
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -43,42 +62,61 @@ export function findKey(env = process.env) {
  */
 export function createJudge({ key = findKey(), request = fetch } = {}) {
   if (!key) return null;
-  const restUntil = new Map(); // model → momentul de la care îl putem folosi din nou
+  const service = serviceOf(key);
+  const restUntil = new Map(); // încercare → momentul de la care o putem folosi din nou
+  const memory = new Map(); // întrebare + răspuns → verdict
+  const recall = (text, answer) => `${text}|${answer.toLowerCase()}`;
 
-  async function ask(model, content, signal) {
-    const response = await request(URL, {
+  async function ask(attempt, content, signal) {
+    const response = await request(service.url, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model, reasoning_effort: 'low', include_reasoning: false, max_completion_tokens: 2000,
+        ...attempt,
         response_format: { type: 'json_schema', json_schema: { name: 'verdicte', strict: true, schema: SCHEMA } },
         messages: [{ role: 'system', content: RULES }, { role: 'user', content }],
       }),
     });
-    if (response.status === 429) restUntil.set(model, Date.now() + (Number(response.headers.get('retry-after')) || 60) * 1000);
+    if (response.status === 429) restUntil.set(attempt, Date.now() + (Number(response.headers.get('retry-after')) || 60) * 1000);
     if (!response.ok) throw Object.assign(new Error(`${response.status} ${(await response.text()).slice(0, 200)}`), { status: response.status });
-    return JSON.parse((await response.json()).choices[0].message.content).results;
+    const text = (await response.json()).choices[0].message.content;
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).results; // unele modele pun JSON-ul între ```
   }
 
-  const judge = async ({ text, texts, accepted }) => {
-    judge.problem = null;
+  async function consult(text, texts, accepted) {
     const content = JSON.stringify({ intrebare: text, deja_acceptate: accepted, raspunsuri: texts.map((t, n) => ({ n, text: t })) });
-    const signal = AbortSignal.timeout(TIMEOUT);
-    for (const model of MODELS) {
+    const signal = AbortSignal.timeout(service.timeout);
+    for (const attempt of service.attempts) {
       if (signal.aborted) break;
-      if (Date.now() < (restUntil.get(model) ?? 0)) { judge.problem ??= 429; continue; }
+      if (Date.now() < (restUntil.get(attempt) ?? 0)) { judge.problem ??= 429; continue; }
       try {
-        const results = await ask(model, content, signal);
+        const results = await ask(attempt, content, signal);
         const verdicts = texts.map((_, n) => results.find((r) => r.n === n));
         if (verdicts.some((v) => !v)) throw new Error('lipsesc verdicte');
         return verdicts.map((v, n) => ({ valid: v.valid === true, form: clean(v.form, 40) || texts[n] }));
       } catch (error) {
-        judge.problem = error.status ?? 'retea';
-        console.error(`Arbitrul AI (${model}) nu a răspuns: ${error.message}`);
+        judge.problem = error.status ?? 'rețea';
+        console.error(`Arbitrul AI (${service.name}, ${attempt.model ?? attempt.models[0]}) nu a răspuns: ${error.message}`);
       }
     }
     return null;
+  }
+
+  const judge = async ({ text, texts, accepted, fresh = false }) => {
+    judge.problem = null;
+    const known = (t) => (fresh ? undefined : memory.get(recall(text, t)));
+    const asked = texts.filter((t) => !known(t));
+    if (asked.length) {
+      const verdicts = await consult(text, asked, [...new Set([...accepted, ...texts.map(known).filter((v) => v?.valid).map((v) => v.form)])]);
+      if (!verdicts) return null;
+      asked.forEach((t, i) => memory.set(recall(text, t), verdicts[i]));
+      fresh = false;
+      while (memory.size > MEMORY) memory.delete(memory.keys().next().value);
+    }
+    return texts.map(known);
   };
+  judge.service = service;
+  judge.patience = service.timeout / 1000 + 1; // câte secunde îl așteaptă jocul
   judge.problem = null; // de ce nu a răspuns ultima dată: codul HTTP sau „retea”
   return judge;
 }
@@ -86,11 +124,13 @@ export function createJudge({ key = findKey(), request = fetch } = {}) {
 const TRIAL = { text: 'Un vârf muntos de peste 2000 m din România', texts: ['vf moldveanu', 'qwertzuiop'], accepted: [] };
 /** Pe înțelesul tuturor: merge arbitrul AI și, dacă nu, ce e de făcut. Face o verificare adevărată. */
 export async function explain(judge) {
-  if (!judge) return { ok: false, title: 'AI-ul este oprit', text: 'Serverul nu a primit nicio cheie Groq. În Render, la acest serviciu, intră la Environment, adaugă GROQ_API_KEY cu cheia ta (începe cu gsk_) și apasă Save, rebuild, and deploy.' };
-  const verdicts = await judge(TRIAL);
+  if (!judge) return { ok: false, title: 'AI-ul este oprit', text: 'Serverul nu a primit nicio cheie. Fă una gratuită pe openrouter.ai/keys (intri cu Google sau GitHub). Apoi, în Render, la acest serviciu, intră la Environment, adaugă OPENROUTER_API_KEY cu cheia ta (începe cu sk-or-) și apasă Save, rebuild, and deploy.' };
+  const { name, keys } = judge.service;
+  const verdicts = await judge({ ...TRIAL, fresh: true });
   if (verdicts) return { ok: true, title: 'AI-ul merge', text: `Întrebare de probă: ${TRIAL.text}. ${verdicts.map((v, i) => `„${TRIAL.texts[i]}”: ${v.valid ? `corect (${v.form})` : 'greșit'}`).join('; ')}.` };
   const { problem } = judge;
-  if (problem === 401 || problem === 403) return { ok: false, title: 'Cheia nu este bună', text: 'Groq a refuzat cheia. Fă una nouă pe console.groq.com, la API Keys, și pune-o în Render la GROQ_API_KEY.' };
-  if (problem === 429) return { ok: false, title: 'S-a terminat limita gratuită', text: 'Cheia e bună, dar Groq nu mai primește verificări acum. Până își revine, hotărăsc listele jocului.' };
-  return { ok: false, title: 'AI-ul nu răspunde', text: `Cheia există, dar Groq nu a dat un răspuns bun (${problem}). Mai încearcă peste câteva minute.` };
+  if (problem === 401 || problem === 403) return { ok: false, title: 'Cheia nu este bună', text: `${name} a refuzat cheia. Fă una nouă pe ${keys} și pune-o în Render, la Environment.` };
+  if (problem === 429) return { ok: false, title: 'S-a terminat limita gratuită', text: `Cheia e bună, dar ${name} nu mai primește verificări acum. Până își revine, hotărăsc listele jocului.` };
+  if (problem === 404 && name === 'OpenRouter') return { ok: false, title: 'Modelele gratuite sunt oprite în contul tău', text: 'Intră pe openrouter.ai/settings/privacy și permite modelele gratuite (free models), apoi încearcă din nou.' };
+  return { ok: false, title: 'AI-ul nu răspunde', text: `Cheia există, dar ${name} nu a dat un răspuns bun (${problem}). Mai încearcă peste câteva minute.` };
 }

@@ -350,7 +350,7 @@ test('arbitrul AI: leagă forma corectă de listă, iar dacă nu merge rămâne 
     return used.length === 1 ? reply(429, { error: 'test: limită' }) : fake(({ n, text }) => ({ n, valid: true, form: text }))(url, init);
   } });
   assert.equal((await limited(one)).length, 1);
-  assert.equal((await limited(one)).length, 1);
+  assert.equal((await limited({ ...one, texts: ['z'] })).length, 1);
   assert.deepEqual(used, ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'qwen/qwen3.8-27b']);
   assert.equal(createJudge({ key: '' }), null);
 });
@@ -431,6 +431,8 @@ test('cheia AI e găsită și sub alt nume, iar problemele se explică', async (
   assert.equal(findKey({ GROQ_API_KEY: `GROQ_API_KEY=${key}` }), key);
   assert.equal(findKey({ PATH: '/bin', 'cheie ai': key }), key);
   assert.equal(findKey({ PATH: '/bin' }), undefined);
+  const open = `sk-or-v1-${'0a'.repeat(32)}`;
+  assert.equal(findKey({ GROQ_API_KEY: ` ${open}` }), open); // pusă la numele vechi, tot merge
   const replies = (status) => createJudge({ key, request: async () => new Response('{}', { status, headers: { 'retry-after': '5' } }) });
   const title = async (judge) => (await explain(judge)).title;
   assert.equal(await title(null), 'AI-ul este oprit');
@@ -439,4 +441,21 @@ test('cheia AI e găsită și sub alt nume, iar problemele se explică', async (
   assert.equal(await title(replies(500)), 'AI-ul nu răspunde');
   const good = createJudge({ key, request: async () => Response.json({ choices: [{ message: { content: '{"results":[{"n":0,"valid":true,"form":"Moldoveanu"},{"n":1,"valid":false,"form":"?"}]}' } }] }) });
   assert.equal((await explain(good)).ok, true);
+
+  // OpenRouter: o singură cerere cu modele gratuite, iar aceleași răspunsuri nu se mai întreabă a doua oară.
+  const calls = [];
+  const judge = createJudge({ key: open, request: async (url, init) => {
+    calls.push({ url, ...JSON.parse(init.body) });
+    const { raspunsuri } = JSON.parse(calls.at(-1).messages[1].content);
+    return Response.json({ choices: [{ message: { content: `\`\`\`json\n${JSON.stringify({ results: raspunsuri.map(({ n, text }) => ({ n, valid: text !== 'rău', form: text.toUpperCase() })) })}\n\`\`\`` } }] });
+  } });
+  const first = await judge({ text: 'q', texts: ['bun', 'rău'], accepted: [] });
+  assert.deepEqual(first, [{ valid: true, form: 'BUN' }, { valid: false, form: 'RĂU' }]);
+  assert.deepEqual(await judge({ text: 'q', texts: ['rău', 'Bun'], accepted: [] }), [first[1], first[0]]);
+  assert.equal(calls.length, 1);
+  await judge({ text: 'q', texts: ['bun', 'alt'], accepted: [] });
+  assert.deepEqual(JSON.parse(calls[1].messages[1].content).raspunsuri, [{ n: 0, text: 'alt' }]);
+  assert.match(calls[0].url, /^https:\/\/openrouter\.ai\//);
+  assert.ok(calls[0].models.every((m) => m.endsWith(':free') || m === 'openrouter/free')); // niciodată modele cu plată
+  assert.equal(await title(createJudge({ key: open, request: async () => new Response('{}', { status: 404 }) })), 'Modelele gratuite sunt oprite în contul tău');
 });

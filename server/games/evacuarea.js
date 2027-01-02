@@ -131,7 +131,7 @@ export class Evacuarea extends Game {
     // Ce nu e în listă întrebăm AI-ul; dacă nu răspunde la timp, rămâne greșit.
     const accepted = [...new Set([...this.rulings.values()].map((r) => r.label))];
     const texts = unsure.map((p) => this.answers.get(p));
-    this.go('check', 8, () => { unsure.forEach(reject); this.showVerdict(); });
+    this.go('check', this.room.judge.patience ?? 8, () => { unsure.forEach(reject); this.showVerdict(); });
     const { seq } = this;
     this.room.judge({ text: this.question.text, texts, accepted }).then((results) => {
       if (this.room.game !== this || this.seq !== seq) return;
