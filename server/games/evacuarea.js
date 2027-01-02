@@ -12,8 +12,8 @@ const SHORT = 18; // în finală vin doar întrebări cu cel mult atâtea răspu
  * Cultură generală: fiecare scrie un răspuns corect la care nu s-a mai gândit nimeni.
  * Același răspuns ca altcineva, unul greșit sau niciunul înseamnă un X; la destule X-uri ești evacuat.
  *
- * Când rămân doi, ultimul evacuat revine ca „departajare”: finaliștii iau X dacă scriu ca el (sau greșesc),
- * dar nu și dacă scriu la fel între ei. Departajarea nu poate câștiga și nu primește puncte sau X-uri.
+ * Când rămân doi, ultimul evacuat revine ca „departajare”: finaliștii iau X doar dacă scriu ca el,
+ * nu și dacă greșesc, nu răspund sau scriu la fel între ei. Departajarea nu poate câștiga și nu primește puncte sau X-uri.
  */
 export class Evacuarea extends Game {
   static id = 'evacuarea';
@@ -49,7 +49,7 @@ export class Evacuarea extends Game {
       'Primiți toți aceeași întrebare și fiecare scrie un răspuns corect. Micile greșeli de scriere se iartă.',
       `Răspuns corect și diferit de al celorlalți: un punct. Răspuns greșit sau identic cu al altcuiva: ${this.limit === 1 ? 'ești evacuat' : 'un X'}.`,
       `${this.limit === 1 ? '' : `La ${this.limit} X ești evacuat. `}Când iese cineva, întrebările devin mai grele. Câștigă ultimul rămas.`,
-      ...(this.players.length > 2 ? ['În finala în doi, ultimul evacuat e departajarea: iei X dacă scrii ca el, nu ca celălalt finalist.'] : []),
+      ...(this.players.length > 2 ? ['În finala în doi, ultimul evacuat e departajarea: iei X doar dacă scrii ca el.'] : []),
     ];
   }
 
@@ -161,10 +161,12 @@ export class Evacuarea extends Game {
     const rows = all.filter((x) => x !== rival);
     const ok = all.filter((x) => x.status === 'ok');
     const twins = (a, b) => (a.r.id >= 0 && b.r.id >= 0 ? a.r.id === b.r.id : same(a.label, b.label));
-    const doubles = ok.filter((x) => (rival ? x !== rival && ok.includes(rival) && twins(x, rival) : ok.some((y) => y !== x && twins(x, y))));
+    const doubles = rival
+      ? rows.filter((x) => x.r && rival.r && x.status === rival.status && twins(x, rival))
+      : ok.filter((x) => ok.some((y) => y !== x && twins(x, y)));
     for (const x of doubles) x.status = 'double';
     for (const x of rows) {
-      x.strikes = x.p.strikes + (x.status === 'ok' ? 0 : 1);
+      x.strikes = x.p.strikes + ((rival ? x.status === 'double' : x.status !== 'ok') ? 1 : 0);
       x.out = x.strikes >= this.limit;
     }
     // Dacă ar ieși toți odată, nu iese nimeni: se joacă baraj.
@@ -229,6 +231,10 @@ export class Evacuarea extends Game {
         rows: [rival, ...rows].filter(Boolean).map((x) => ({ rival: x === rival, id: x.p.id, name: x.p.name, avatar: x.p.avatar, color: x.p.color, status: x.status, label: capitalize(x.label), text: x.text, strikes: x.strikes, out: x.out, canAccept: Boolean(x.r && !x.r.valid), accepted: this.extra.has(x.p) })),
       };
     }
+    if (this.phase === 'final') {
+      const ranking = this.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, place: this.rank(p) }));
+      return { ...base, ranking: ranking.sort((a, b) => a.place - b.place) };
+    }
     return base;
   }
   hostView() { return this.publicView(); }
@@ -256,11 +262,17 @@ export class Evacuarea extends Game {
       return { type: 'question', key: `${key}-gata`, label: v.where, text: v.text, note };
     }
     if (this.phase === 'verdict') return { type: 'verdict', key, ...v };
-    const ranking = [...this.players].sort((a, b) => b.score - a.score || a.strikes - b.strikes);
+    const { ranking } = v;
     const place = this.rank(m);
     return {
       type: 'final', key, title: m.audience ? 'S-a terminat!' : place === 1 ? (this.players.some((p) => p !== m && this.rank(p) === 1) ? 'Egalitate!' : 'Ai câștigat!') : `Locul ${place}`, text: '',
-      ranking: ranking.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, score: p.score, place: this.rank(p), strikes: p.strikes, out: p.out })),
+      ranking,
     };
+  }
+
+  /** Câștigă ultimul rămas, oricâte puncte are; ceilalți se așază în ordinea în care au ieșit. */
+  rank(player) {
+    const ahead = (a, b) => (a.out || b.out ? (a.out ? a.outAt : Infinity) > (b.out ? b.outAt : Infinity) : a.strikes < b.strikes);
+    return 1 + this.players.filter((p) => ahead(p, player)).length;
   }
 }

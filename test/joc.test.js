@@ -211,8 +211,9 @@ test('evacuarea: același răspuns și răspunsul greșit aduc X, iar la 3 X ie�
   ({ verdict } = await round(host, players, (x, i) => (i === 0 ? null : x.answers.labels[i])));
   assert.equal(row(verdict, players[0]).out, true);
   assert.equal((await host.next((m) => m.phase === 'level')).view.level, 'mediu');
-  for (let i = 0; i < 2; i++) ({ q, verdict } = await round(host, players, (x, k) => (k === 1 ? 'zzqqzzqq' : x.answers.labels[k])));
+  for (let i = 0; i < 2; i++) ({ q, verdict } = await round(host, players, (x, k) => x.answers.labels[k === 1 ? 0 : k]))); // ca departajarea
   assert.equal(q.level, 2);
+  assert.equal(row(verdict, players[1]).out, true);
   const end = await host.next((m) => m.phase === 'final');
   assert.deepEqual(end.players.map((p) => p.score), [0, 2, 5]);
 });
@@ -245,11 +246,16 @@ test('evacuarea: în finală contează doar răspunsul departajării, iar X-uril
   assert.deepEqual(strikes(verdict).slice(2), [1, 1]);
   ({ verdict } = await play([null, 0, 0, 0])); // amândoi ca departajarea: baraj
   assert.equal(verdict.tie, true);
-  await play([null, 0, 1, 0]);
+  for (let i = 0; i < 2; i++) { // cine va câștiga greșește sau tace: fără X, dar și fără puncte
+    ({ verdict } = await play([null, 0, i ? null : wrong, 1]));
+    assert.deepEqual(strikes(verdict).slice(2), [1, 1]);
+    assert.equal(row(verdict, players[2]).status, i ? 'none' : 'wrong');
+  }
+  await play([null, wrong, 0, wrong]); // același răspuns ca departajarea, chiar dacă e greșit
   const end = await host.next((m) => m.phase === 'final');
-  const scores = end.players.map((p) => p.score);
-  assert.equal(Math.max(...scores), scores[2]);
-  assert.ok(scores[2] > scores[3] && scores[3] > scores[1]);
+  const [, , winner, loser] = end.players;
+  assert.ok(winner.score <= loser.score); // câștigă ultimul rămas, nu cine are mai multe puncte
+  assert.deepEqual(end.view.ranking.map((p) => [p.name, p.place]), [['Jucător 2', 1], ['Jucător 3', 2], ['Jucător 1', 3], ['Jucător 0', 4]]);
 });
 
 test('evacuarea: skip doar cu majoritate, iar administratorul poate accepta un răspuns', async (t) => {

@@ -312,15 +312,15 @@ const PHASES = {
     return { el: h('div.scene.tower', h('div.top', h('span.label', wheres(s.view))), h('h1', 'Cine stă la ultimul etaj?'), floors) };
   },
   final(s) {
-    const ranked = [...s.players].sort((a, b) => b.score - a.score);
-    const best = ranked.filter((p) => p.score === ranked[0].score);
+    const ranked = s.view.ranking ?? s.players.map((p) => ({ ...p, place: 1 + s.players.filter((x) => x.score > p.score).length })).sort((a, b) => a.place - b.place);
+    const best = ranked.filter((p) => p.place === 1);
     play('victorie');
     say(best.length > 1 ? `Egalitate între ${best.map((p) => p.name).join(' și ')}!` : `A câștigat ${best[0].name}!`);
     const confetti = h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 60 }, (_, i) => h('i', { style: { '--x': `${(i * 37) % 100}%`, '--c': ['#ffd84f', '#ff6f61', '#6fcf6a', '#4fb7f0', '#ff9ad0'][i % 5], '--d': `${(i * 230) % 3000}ms`, '--t': `${3200 + ((i * 431) % 2200)}ms` } })));
     return {
       el: h('div.scene.final', confetti, h('h1', best.length > 1 ? 'Egalitate la penthouse!' : `${best[0].name} ia penthouse-ul!`),
         h('div.winners', best.slice(0, 4).map((p) => h('div', face(p), best.length > 1 && h('b', p.name), h('strong', plural(p.score, 'punct', 'puncte'))))),
-        h('div.rest', ranked.filter((p) => !best.includes(p)).map((p) => h('span', h('i.sign', String(ranked.filter((x) => x.score > p.score).length + 1)), face(p), h('b', p.name), h('strong', String(p.score))))),
+        h('div.rest', ranked.filter((p) => !best.includes(p)).map((p) => h('span', h('i.sign', String(p.place)), face(p), h('b', p.name), h('strong', String(p.score))))),
         !watchCode && h('div.launch', h('button.button', { onclick: () => cmd('again') }, 'Încă o tură'), h('button.button.quiet', { onclick: () => cmd('lobby') }, 'Alege alt joc'))),
     };
   },
